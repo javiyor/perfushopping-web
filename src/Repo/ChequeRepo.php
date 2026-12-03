@@ -54,8 +54,8 @@ final class ChequeRepo
         return $st->fetchAll();
     }
 
-    /** @return array<string,array{cantidad:int,total_cents:int}> Sumas agrupadas por fecha de vencimiento */
-    public function totalesPorFechaVencimiento(string $desde, string $hasta, string $tipo = '', string $estado = '', string $q = ''): array
+    /** Cheques de un mes de vencimiento con sumas de movimientos bancarios asociados. */
+    public function calendarioPorFechaVencimiento(string $desde, string $hasta, string $tipo = '', string $estado = '', string $q = ''): array
     {
         $where = ['c.fecha_vencimiento >= :desde', 'c.fecha_vencimiento < :hasta'];
         $params = [':desde' => $desde, ':hasta' => $hasta];
@@ -74,19 +74,26 @@ final class ChequeRepo
             $params[':like3'] = '%' . $q . '%';
         }
 
-        $st = Db::pdo()->prepare('SELECT DATE(c.fecha_vencimiento) AS fecha, COUNT(*) AS cantidad, COALESCE(SUM(c.monto_cents), 0) AS total_cents
+        $st = Db::pdo()->prepare('SELECT c.id, c.tipo, c.estado, c.numero_cheque, c.banco_emisor,
+                c.monto_cents, c.fecha_vencimiento,
+                COALESCE((
+                    SELECT SUM(bm.monto_cents) FROM banco_movimientos bm
+                    WHERE bm.origen = \'cheque\' AND bm.origen_id = c.id
+                      AND ((c.tipo = \'tercero\' AND bm.tipo = \'credito\') OR (c.tipo = \'propio\' AND bm.tipo = \'debito\'))
+                ), 0) AS monto_cobrado_cents,
+                COALESCE((
+                    SELECT MAX(bm.fecha) FROM banco_movimientos bm
+                    WHERE bm.origen = \'cheque\' AND bm.origen_id = c.id
+                      AND ((c.tipo = \'tercero\' AND bm.tipo = \'credito\') OR (c.tipo = \'propio\' AND bm.tipo = \'debito\'))
+                ), (
+                    SELECT DATE(MAX(cm.created_at)) FROM cheque_movimientos cm
+                    WHERE cm.cheque_id = c.id AND cm.tipo IN (\'cobrado\', \'acreditado\', \'compensado\')
+                )) AS fecha_cobro
             FROM cheques c
             WHERE ' . implode(' AND ', $where) . '
-            GROUP BY DATE(c.fecha_vencimiento)');
+            ORDER BY c.fecha_vencimiento ASC, c.id ASC');
         $st->execute($params);
-        $out = [];
-        foreach ($st->fetchAll() as $row) {
-            $fecha = (string)($row['fecha'] ?? '');
-            if ($fecha !== '') {
-                $out[$fecha] = ['cantidad' => (int)$row['cantidad'], 'total_cents' => (int)$row['total_cents']];
-            }
-        }
-        return $out;
+        return $st->fetchAll();
     }
 
     public function findById(int $id): ?array

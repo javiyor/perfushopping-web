@@ -40,15 +40,35 @@ final class ChequeController
         }
         $repo = new ChequeRepo();
         $list = $modo === 'lista' ? $repo->search($tipo, $estado, $q, 500, $sort, $order) : [];
-        $totalesCalendario = [];
+        $chequesCalendario = [];
+        $totalPendienteCalendario = 0;
+        $totalCobradoCalendario = 0;
+        $cantidadCalendario = 0;
         if ($modo === 'calendario') {
-            $totalesCalendario = $repo->totalesPorFechaVencimiento(
+            $rowsCalendario = $repo->calendarioPorFechaVencimiento(
                 $mesDate->format('Y-m-01'),
                 $mesDate->modify('+1 month')->format('Y-m-01'),
                 $tipo,
                 $estado,
                 $q
             );
+            foreach ($rowsCalendario as $cheque) {
+                $fecha = substr((string)($cheque['fecha_vencimiento'] ?? ''), 0, 10);
+                if ($fecha === '' || $fecha === '0000-00-00') continue;
+                $monto = max(0, (int)($cheque['monto_cents'] ?? 0));
+                $cobrado = min($monto, max(0, (int)($cheque['monto_cobrado_cents'] ?? 0)));
+                $estadoCheque = (string)($cheque['estado'] ?? '');
+                if ($cobrado === 0 && in_array($estadoCheque, ['cobrado', 'acreditado', 'compensado'], true)) {
+                    $cobrado = $monto;
+                }
+                $cheque['monto_cobrado_cents'] = $cobrado;
+                $cheque['monto_pendiente_cents'] = $monto - $cobrado;
+                $cheque['fecha_cobro'] = (string)($cheque['fecha_cobro'] ?? '');
+                $chequesCalendario[$fecha][] = $cheque;
+                $totalCobradoCalendario += $cobrado;
+                $totalPendienteCalendario += $monto - $cobrado;
+                $cantidadCalendario++;
+            }
         }
 
         echo View::adminPage('admin/cheques/list.php', [
@@ -61,7 +81,10 @@ final class ChequeController
             'order' => $order,
             'modo' => $modo,
             'mes' => $mes,
-            'totalesCalendario' => $totalesCalendario,
+            'chequesCalendario' => $chequesCalendario,
+            'totalPendienteCalendario' => $totalPendienteCalendario,
+            'totalCobradoCalendario' => $totalCobradoCalendario,
+            'cantidadCalendario' => $cantidadCalendario,
             'csrf' => Csrf::token(),
             'pageTitle' => 'Cheques',
         ]);

@@ -9,7 +9,10 @@ $sort = (string)($sort ?? 'vencimiento');
 $order = (string)($order ?? 'asc');
 $modo = (string)($modo ?? 'lista');
 $mes = (string)($mes ?? date('Y-m'));
-$totalesCalendario = $totalesCalendario ?? [];
+$chequesCalendario = $chequesCalendario ?? [];
+$totalPendienteCalendario = (int)($totalPendienteCalendario ?? 0);
+$totalCobradoCalendario = (int)($totalCobradoCalendario ?? 0);
+$cantidadCalendario = (int)($cantidadCalendario ?? 0);
 $estadosDisponibles = ['' => 'Todos', 'en_cartera' => 'En cartera', 'emitido' => 'Emitido', 'entregado' => 'Entregado', 'depositado' => 'Depositado', 'cobrado' => 'Cobrado', 'rechazado' => 'Rechazado', 'anulado' => 'Anulado'];
 
 $mesDate = DateTimeImmutable::createFromFormat('!Y-m', $mes) ?: new DateTimeImmutable(date('Y-m-01'));
@@ -19,12 +22,6 @@ $offsetMes = (int)$mesInicio->format('w');
 $espaciosFinales = (7 - (($offsetMes + $diasMes) % 7)) % 7;
 $nombreMeses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 $tituloMes = ucfirst($nombreMeses[(int)$mesInicio->format('n') - 1]) . ' ' . $mesInicio->format('Y');
-$totalMesCents = 0;
-$cantidadMes = 0;
-foreach ($totalesCalendario as $diaTotal) {
-    $totalMesCents += (int)($diaTotal['total_cents'] ?? 0);
-    $cantidadMes += (int)($diaTotal['cantidad'] ?? 0);
-}
 $queryCalendario = ['vista' => 'calendario', 'mes' => $mes];
 $queryLista = ['vista' => 'lista'];
 foreach (['tipo' => $tipo, 'estado' => $estado, 'q' => $q] as $key => $value) {
@@ -163,8 +160,13 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
     background: #fff;
 }
 .cheque-calendar-day.has-cheques { background: #eaf3ff; border-color: #9ec5fe; }
+.cheque-calendar-day.has-cobrado { background: #d1e7dd; border-color: #75b798; }
+.cheque-calendar-day.has-parcial { background: #fff3cd; border-color: #ffda6a; }
 .cheque-calendar-empty { border-color: transparent; background: transparent; }
 .cheque-calendar-amount { margin-top: 10px; font-size: .95rem; font-weight: 700; overflow-wrap: anywhere; }
+.cheque-calendar-details { border-top: 1px solid rgba(0,0,0,.1); margin-top: 6px; padding-top: 4px; }
+.cheque-calendar-check { border-bottom: 1px solid rgba(0,0,0,.08); padding: 4px 0; font-size: .75rem; line-height: 1.3; overflow-wrap: anywhere; }
+.cheque-calendar-check:last-child { border-bottom: 0; }
 @media (max-width: 576px) {
     .cheque-calendar-grid { gap: 2px; }
     .cheque-calendar-weekdays > div { font-size: .65rem; }
@@ -172,6 +174,7 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
     .cheque-calendar-day .badge { font-size: .6rem; }
     .cheque-calendar-amount { margin-top: 7px; font-size: .68rem; }
     .cheque-calendar-day .small { font-size: .6rem; }
+    .cheque-calendar-check { font-size: .62rem; }
 }
 </style>
 
@@ -224,7 +227,7 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
             <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($urlMes($mesInicio->modify('-1 month'))) ?>" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></a>
             <div class="text-center">
                 <h5 class="fw-bold mb-0"><?= htmlspecialchars($tituloMes) ?></h5>
-                <span class="small text-muted"><?= $cantidadMes ?> cheque(s) · Total con vencimiento en el mes <?= Format::moneyFromCents($totalMesCents) ?></span>
+                <span class="small text-muted"><?= $cantidadCalendario ?> cheque(s) · Pendiente <?= Format::moneyFromCents($totalPendienteCalendario) ?> · Cobrado <?= Format::moneyFromCents($totalCobradoCalendario) ?></span>
             </div>
             <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($urlMes($mesInicio->modify('+1 month'))) ?>" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></a>
         </div>
@@ -238,16 +241,36 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
                 <?php for ($blank = 0; $blank < $offsetMes; $blank++): ?><div class="cheque-calendar-day cheque-calendar-empty"></div><?php endfor; ?>
                 <?php for ($dia = 1; $dia <= $diasMes; $dia++):
                     $fechaIso = $mesInicio->setDate((int)$mesInicio->format('Y'), (int)$mesInicio->format('n'), $dia)->format('Y-m-d');
-                    $datoDia = $totalesCalendario[$fechaIso] ?? null;
+                    $chequesDia = $chequesCalendario[$fechaIso] ?? [];
+                    $totalDiaCobrado = array_sum(array_map(static fn(array $c): int => (int)($c['monto_cobrado_cents'] ?? 0), $chequesDia));
+                    $totalDiaPendiente = array_sum(array_map(static fn(array $c): int => (int)($c['monto_pendiente_cents'] ?? 0), $chequesDia));
+                    $claseDia = $chequesDia && $totalDiaPendiente === 0 && $totalDiaCobrado > 0 ? 'has-cobrado' : ($totalDiaCobrado > 0 ? 'has-parcial' : ($chequesDia ? 'has-cheques' : ''));
                 ?>
-                    <div class="cheque-calendar-day <?= $datoDia ? 'has-cheques' : '' ?>">
+                    <div class="cheque-calendar-day <?= $claseDia ?>">
                         <div class="d-flex justify-content-between align-items-start">
                             <span class="fw-semibold"><?= $dia ?></span>
-                            <?php if ($datoDia): ?><span class="badge bg-primary"><?= (int)$datoDia['cantidad'] ?></span><?php endif; ?>
+                            <?php if ($chequesDia): ?><span class="badge bg-primary"><?= count($chequesDia) ?></span><?php endif; ?>
                         </div>
-                        <?php if ($datoDia): ?>
-                            <div class="cheque-calendar-amount"><?= Format::moneyFromCents((int)$datoDia['total_cents']) ?></div>
-                            <div class="small text-muted"><?= (int)$datoDia['cantidad'] ?> cheque(s)</div>
+                        <?php if ($chequesDia): ?>
+                            <?php if ($totalDiaPendiente > 0): ?><div class="cheque-calendar-amount">Pendiente <?= Format::moneyFromCents($totalDiaPendiente) ?></div><?php endif; ?>
+                            <?php if ($totalDiaCobrado > 0): ?><div class="cheque-calendar-amount text-success">Cobrado <?= Format::moneyFromCents($totalDiaCobrado) ?></div><?php endif; ?>
+                            <div class="cheque-calendar-details">
+                                <?php foreach ($chequesDia as $chequeDia):
+                                    $montoCobrado = (int)($chequeDia['monto_cobrado_cents'] ?? 0);
+                                    $montoPendiente = (int)($chequeDia['monto_pendiente_cents'] ?? 0);
+                                    $fechaCobroRaw = substr((string)($chequeDia['fecha_cobro'] ?? ''), 0, 10);
+                                    $fechaCobro = $fechaCobroRaw !== '' && $fechaCobroRaw !== '0000-00-00' ? date('d/m/Y', strtotime($fechaCobroRaw)) : '';
+                                    $numeroCheque = trim((string)($chequeDia['numero_cheque'] ?? ''));
+                                ?>
+                                    <div class="cheque-calendar-check">
+                                        <strong>Cheque <?= $numeroCheque !== '' ? '#' . htmlspecialchars($numeroCheque) : '#' . (int)$chequeDia['id'] ?></strong>
+                                        <?php if ($montoCobrado > 0): ?>
+                                            <div class="text-success">Cobrado <?= Format::moneyFromCents($montoCobrado) ?><?= $fechaCobro !== '' ? ' · ' . htmlspecialchars($fechaCobro) : '' ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($montoPendiente > 0): ?><div class="text-muted">Sin cobrar <?= Format::moneyFromCents($montoPendiente) ?></div><?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
                         <?php endif; ?>
                     </div>
                 <?php endfor; ?>
