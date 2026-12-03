@@ -5,7 +5,17 @@ if (!$nota) { echo '<div class="alert alert-warning">Nota no encontrada.</div>';
 $totalGeneral = 0.0;
 ?>
 <style>
-@media print { .no-print { display:none !important; } body { background:#fff; } body.np-sin-valores .np-valor { display:none !important; } }
+@media print {
+    @page { margin: 12mm; }
+    html, body { display:block !important; min-height:0 !important; margin:0 !important; background:#fff !important; }
+    .sidebar, .sidebar-backdrop, .topbar, .no-print { display:none !important; }
+    .main-content { display:block !important; min-height:0 !important; margin:0 !important; }
+    .content-wrap { display:block !important; margin:0 !important; padding:0 !important; }
+    .table-responsive { overflow:visible !important; }
+    .content-wrap > *:not(.np-print-document) { display:none !important; }
+    .np-print-document { display:block !important; width:100% !important; margin:0 !important; padding:0 !important; }
+    body.np-sin-valores .np-valor { display:none !important; }
+}
 .np-print-header { text-align:center; margin-bottom:20px; }
 .np-print-header h3 { margin:0; font-weight:800; }
 .np-print-header .codigo { font-size:18px; color:#6c757d; }
@@ -26,6 +36,7 @@ $totalGeneral = 0.0;
     </div>
 </div>
 
+<div class="np-print-document">
 <div class="np-print-header">
     <h3>Nota de Pedido</h3>
     <div class="codigo"><?= htmlspecialchars($nota['codigo'] ?? '') ?></div>
@@ -105,6 +116,7 @@ $totalGeneral = 0.0;
 
 <div class="text-muted small mt-3 no-print">
     Generado por: <?= htmlspecialchars($nota['created_by_nombre'] ?? '—') ?>
+</div>
 </div>
 
 <script>
