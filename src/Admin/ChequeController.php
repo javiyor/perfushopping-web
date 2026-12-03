@@ -30,7 +30,26 @@ final class ChequeController
         if (!in_array($order, ['asc', 'desc'], true)) {
             $order = 'asc';
         }
-        $list = (new ChequeRepo())->search($tipo, $estado, $q, 500, $sort, $order);
+        $modo = (string)($_GET['vista'] ?? 'lista');
+        if (!in_array($modo, ['lista', 'calendario'], true)) $modo = 'lista';
+        $mes = trim((string)($_GET['mes'] ?? date('Y-m')));
+        $mesDate = \DateTimeImmutable::createFromFormat('!Y-m', $mes);
+        if (!$mesDate || $mesDate->format('Y-m') !== $mes) {
+            $mesDate = new \DateTimeImmutable(date('Y-m-01'));
+            $mes = $mesDate->format('Y-m');
+        }
+        $repo = new ChequeRepo();
+        $list = $modo === 'lista' ? $repo->search($tipo, $estado, $q, 500, $sort, $order) : [];
+        $totalesCalendario = [];
+        if ($modo === 'calendario') {
+            $totalesCalendario = $repo->totalesPorFechaVencimiento(
+                $mesDate->format('Y-m-01'),
+                $mesDate->modify('+1 month')->format('Y-m-01'),
+                $tipo,
+                $estado,
+                $q
+            );
+        }
 
         echo View::adminPage('admin/cheques/list.php', [
             'adminUser' => $adminUser,
@@ -40,6 +59,9 @@ final class ChequeController
             'q' => $q,
             'sort' => $sort,
             'order' => $order,
+            'modo' => $modo,
+            'mes' => $mes,
+            'totalesCalendario' => $totalesCalendario,
             'csrf' => Csrf::token(),
             'pageTitle' => 'Cheques',
         ]);

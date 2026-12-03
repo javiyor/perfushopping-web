@@ -7,7 +7,39 @@ $estado = (string)($estado ?? '');
 $q = (string)($q ?? '');
 $sort = (string)($sort ?? 'vencimiento');
 $order = (string)($order ?? 'asc');
+$modo = (string)($modo ?? 'lista');
+$mes = (string)($mes ?? date('Y-m'));
+$totalesCalendario = $totalesCalendario ?? [];
 $estadosDisponibles = ['' => 'Todos', 'en_cartera' => 'En cartera', 'emitido' => 'Emitido', 'entregado' => 'Entregado', 'depositado' => 'Depositado', 'cobrado' => 'Cobrado', 'rechazado' => 'Rechazado', 'anulado' => 'Anulado'];
+
+$mesDate = DateTimeImmutable::createFromFormat('!Y-m', $mes) ?: new DateTimeImmutable(date('Y-m-01'));
+$mesInicio = $mesDate->modify('first day of this month');
+$diasMes = (int)$mesInicio->format('t');
+$offsetMes = (int)$mesInicio->format('w');
+$espaciosFinales = (7 - (($offsetMes + $diasMes) % 7)) % 7;
+$nombreMeses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+$tituloMes = ucfirst($nombreMeses[(int)$mesInicio->format('n') - 1]) . ' ' . $mesInicio->format('Y');
+$totalMesCents = 0;
+$cantidadMes = 0;
+foreach ($totalesCalendario as $diaTotal) {
+    $totalMesCents += (int)($diaTotal['total_cents'] ?? 0);
+    $cantidadMes += (int)($diaTotal['cantidad'] ?? 0);
+}
+$queryCalendario = ['vista' => 'calendario', 'mes' => $mes];
+$queryLista = ['vista' => 'lista'];
+foreach (['tipo' => $tipo, 'estado' => $estado, 'q' => $q] as $key => $value) {
+    if ($value !== '') {
+        $queryCalendario[$key] = $value;
+        $queryLista[$key] = $value;
+    }
+}
+$urlMes = static function (DateTimeImmutable $fecha) use ($tipo, $estado, $q): string {
+    $query = ['vista' => 'calendario', 'mes' => $fecha->format('Y-m')];
+    foreach (['tipo' => $tipo, 'estado' => $estado, 'q' => $q] as $key => $value) {
+        if ($value !== '') $query[$key] = $value;
+    }
+    return '/admin/cheques?' . http_build_query($query);
+};
 
 $hoy = date('Y-m-d');
 $estadosFinales = ['cobrado', 'rechazado', 'anulado', 'compensado', 'debitado'];
@@ -116,12 +148,37 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
 .cheques-densas > thead > tr > th > a {
     color: inherit;
 }
+.cheque-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+.cheque-calendar-weekdays { margin-bottom: 4px; }
+.cheque-calendar-weekdays > div { text-align: center; font-size: .8rem; font-weight: 600; color: #6c757d; padding: 5px 2px; }
+.cheque-calendar-day {
+    min-height: 100px;
+    padding: 7px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    background: #fff;
+}
+.cheque-calendar-day.has-cheques { background: #eaf3ff; border-color: #9ec5fe; }
+.cheque-calendar-empty { border-color: transparent; background: transparent; }
+.cheque-calendar-amount { margin-top: 10px; font-size: .95rem; font-weight: 700; overflow-wrap: anywhere; }
+@media (max-width: 576px) {
+    .cheque-calendar-grid { gap: 2px; }
+    .cheque-calendar-weekdays > div { font-size: .65rem; }
+    .cheque-calendar-day { min-height: 74px; padding: 4px; font-size: .8rem; }
+    .cheque-calendar-day .badge { font-size: .6rem; }
+    .cheque-calendar-amount { margin-top: 7px; font-size: .68rem; }
+    .cheque-calendar-day .small { font-size: .6rem; }
+}
 </style>
 
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
         <h4 class="fw-bold mb-1">Cheques</h4>
-        <p class="text-muted small mb-0">Listas separadas por tipo · orden por defecto: vencimiento ascendente · resaltado en verde = <strong>en fecha para cobrar/pagar</strong></p>
+        <p class="text-muted small mb-0">Importes agrupados por fecha de vencimiento · resaltado en verde = <strong>en fecha para cobrar/pagar</strong></p>
     </div>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-primary btn-sm" href="/admin/cheques/emitir?tipo=tercero"><i class="bi bi-plus-lg"></i> Cheque de tercero</a>
@@ -135,6 +192,8 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
             <?php if ($tipo !== ''): ?>
                 <input type="hidden" name="tipo" value="<?= htmlspecialchars($tipo) ?>" />
             <?php endif; ?>
+            <input type="hidden" name="vista" value="<?= htmlspecialchars($modo) ?>" />
+            <?php if ($modo === 'calendario'): ?><input type="hidden" name="mes" value="<?= htmlspecialchars($mes) ?>" /><?php endif; ?>
             <div class="col-lg-3">
                 <select class="form-select form-select-sm" name="estado">
                     <?php foreach ($estadosDisponibles as $v => $l): ?>
@@ -152,6 +211,51 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
     </div>
 </div>
 
+<div class="d-flex justify-content-end mb-3">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Vista de cheques">
+        <a class="btn <?= $modo === 'lista' ? 'btn-primary' : 'btn-outline-primary' ?>" href="/admin/cheques?<?= htmlspecialchars(http_build_query($queryLista)) ?>"><i class="bi bi-list-ul"></i> Listado</a>
+        <a class="btn <?= $modo === 'calendario' ? 'btn-primary' : 'btn-outline-primary' ?>" href="/admin/cheques?<?= htmlspecialchars(http_build_query($queryCalendario)) ?>"><i class="bi bi-calendar3"></i> Calendario mensual</a>
+    </div>
+</div>
+
+<?php if ($modo === 'calendario'): ?>
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($urlMes($mesInicio->modify('-1 month'))) ?>" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></a>
+            <div class="text-center">
+                <h5 class="fw-bold mb-0"><?= htmlspecialchars($tituloMes) ?></h5>
+                <span class="small text-muted"><?= $cantidadMes ?> cheque(s) · Total con vencimiento en el mes <?= Format::moneyFromCents($totalMesCents) ?></span>
+            </div>
+            <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($urlMes($mesInicio->modify('+1 month'))) ?>" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></a>
+        </div>
+        <div class="card-body p-2 p-md-3">
+            <div class="cheque-calendar-grid cheque-calendar-weekdays">
+                <?php foreach (['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as $diaNombre): ?>
+                    <div><?= htmlspecialchars($diaNombre) ?></div>
+                <?php endforeach; ?>
+            </div>
+            <div class="cheque-calendar-grid">
+                <?php for ($blank = 0; $blank < $offsetMes; $blank++): ?><div class="cheque-calendar-day cheque-calendar-empty"></div><?php endfor; ?>
+                <?php for ($dia = 1; $dia <= $diasMes; $dia++):
+                    $fechaIso = $mesInicio->setDate((int)$mesInicio->format('Y'), (int)$mesInicio->format('n'), $dia)->format('Y-m-d');
+                    $datoDia = $totalesCalendario[$fechaIso] ?? null;
+                ?>
+                    <div class="cheque-calendar-day <?= $datoDia ? 'has-cheques' : '' ?>">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <span class="fw-semibold"><?= $dia ?></span>
+                            <?php if ($datoDia): ?><span class="badge bg-primary"><?= (int)$datoDia['cantidad'] ?></span><?php endif; ?>
+                        </div>
+                        <?php if ($datoDia): ?>
+                            <div class="cheque-calendar-amount"><?= Format::moneyFromCents((int)$datoDia['total_cents']) ?></div>
+                            <div class="small text-muted"><?= (int)$datoDia['cantidad'] ?> cheque(s)</div>
+                        <?php endif; ?>
+                    </div>
+                <?php endfor; ?>
+                <?php for ($blank = 0; $blank < $espaciosFinales; $blank++): ?><div class="cheque-calendar-day cheque-calendar-empty"></div><?php endfor; ?>
+            </div>
+        </div>
+    </div>
+<?php else: ?>
 <?php if ($mostrarPropios): ?>
     <div class="d-flex align-items-center gap-2 mb-1">
         <h5 class="fw-bold mb-0">Cheques propios</h5>
@@ -166,4 +270,5 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
         <span class="badge bg-secondary"><?= count($terceros) ?></span>
     </div>
     <?= $renderTabla($terceros, 'tercero') ?>
+<?php endif; ?>
 <?php endif; ?>

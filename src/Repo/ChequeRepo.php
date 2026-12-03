@@ -54,6 +54,41 @@ final class ChequeRepo
         return $st->fetchAll();
     }
 
+    /** @return array<string,array{cantidad:int,total_cents:int}> Sumas agrupadas por fecha de vencimiento */
+    public function totalesPorFechaVencimiento(string $desde, string $hasta, string $tipo = '', string $estado = '', string $q = ''): array
+    {
+        $where = ['c.fecha_vencimiento >= :desde', 'c.fecha_vencimiento < :hasta'];
+        $params = [':desde' => $desde, ':hasta' => $hasta];
+        if ($tipo !== '') {
+            $where[] = 'c.tipo = :tipo';
+            $params[':tipo'] = $tipo;
+        }
+        if ($estado !== '') {
+            $where[] = 'c.estado = :estado';
+            $params[':estado'] = $estado;
+        }
+        if (trim($q) !== '') {
+            $where[] = '(c.titular LIKE :like OR c.banco_emisor LIKE :like2 OR c.numero_cheque LIKE :like3)';
+            $params[':like'] = '%' . $q . '%';
+            $params[':like2'] = '%' . $q . '%';
+            $params[':like3'] = '%' . $q . '%';
+        }
+
+        $st = Db::pdo()->prepare('SELECT DATE(c.fecha_vencimiento) AS fecha, COUNT(*) AS cantidad, COALESCE(SUM(c.monto_cents), 0) AS total_cents
+            FROM cheques c
+            WHERE ' . implode(' AND ', $where) . '
+            GROUP BY DATE(c.fecha_vencimiento)');
+        $st->execute($params);
+        $out = [];
+        foreach ($st->fetchAll() as $row) {
+            $fecha = (string)($row['fecha'] ?? '');
+            if ($fecha !== '') {
+                $out[$fecha] = ['cantidad' => (int)$row['cantidad'], 'total_cents' => (int)$row['total_cents']];
+            }
+        }
+        return $out;
+    }
+
     public function findById(int $id): ?array
     {
         $st = Db::pdo()->prepare('
