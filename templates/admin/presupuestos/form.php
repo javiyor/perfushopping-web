@@ -163,6 +163,23 @@ $csrfToken = $csrf ?? '';
 let productCache = {};
 let clientesCache = {};
 let itemCounter = 1;
+let clienteUsaPrecioMayorista = false;
+
+function precioNetoClienteCents(producto) {
+    const minorista = Math.max(0, Math.round((parseFloat(producto.precio) || 0) * 100));
+    const mayorista = Math.max(0, Math.round((parseFloat(producto.precio1) || 0) * 100));
+    return clienteUsaPrecioMayorista && mayorista > 0 ? mayorista : minorista;
+}
+
+function aplicarPrecioClienteEnFilas() {
+    document.querySelectorAll('.item-row').forEach(function(row) {
+        if (row.dataset.precioMinorista === undefined) return;
+        const precio = row.querySelector('.precio-input');
+        if (!precio) return;
+        precio.value = (precioNetoClienteCents({precio: row.dataset.precioMinorista, precio1: row.dataset.precioMayorista}) / 100).toFixed(2);
+        recalcLine(row);
+    });
+}
 
 document.addEventListener('DOMContentLoaded', function() {
     // inicializar fila estática que ya está en el HTML
@@ -229,8 +246,8 @@ function setupRow(row) {
         const opt = this.selectedOptions[0];
         if (opt && opt.dataset.gusto) {
             idcodgusto.value = opt.dataset.gusto || '';
-            if (opt.dataset.precio) {
-                precio.value = opt.dataset.precio;
+            if (row.dataset.precioMinorista !== undefined) {
+                precio.value = (precioNetoClienteCents({precio: row.dataset.precioMinorista, precio1: row.dataset.precioMayorista}) / 100).toFixed(2);
             }
             if (opt.dataset.iva) {
                 ivaRate.value = opt.dataset.iva;
@@ -255,10 +272,11 @@ function searchProducts(q, suggestionsContainer, row) {
             data.forEach(p => {
                 const div = document.createElement('div');
                 div.className = 'suggestion-item';
-                const precioNet = p.precio ? Math.round(parseFloat(p.precio) * 100) : 0;
+                const precioNet = precioNetoClienteCents(p);
                 const iva = parseFloat(p.tiva) || 0;
                 const precioDisplay = iva > 0 ? precioNet + Math.round(precioNet * iva / 100) : precioNet;
-                div.innerHTML = '<strong>' + esc(p.produ) + '</strong> <span class="text-muted">(' + esc(p.codprodu) + ') $' + (precioDisplay/100).toLocaleString('es-AR', {minimumFractionDigits:2}) + (iva > 0 ? ' c/IVA' : '') + '</span>';
+                const nivelPrecio = clienteUsaPrecioMayorista && Number(p.precio1 || 0) > 0 ? ' · Mayorista' : '';
+                div.innerHTML = '<strong>' + esc(p.produ) + '</strong> <span class="text-muted">(' + esc(p.codprodu) + ') $' + (precioDisplay/100).toLocaleString('es-AR', {minimumFractionDigits:2}) + (iva > 0 ? ' c/IVA' : '') + nivelPrecio + '</span>';
                 div.addEventListener('mousedown', function(e) {
                     e.preventDefault();
                     selectProduct(p, row, suggestionsContainer);
@@ -276,7 +294,9 @@ function selectProduct(p, row, suggestionsContainer) {
     const ivaRate = p.tiva || 0;
     row.querySelector('.iva-input').value = ivaRate;
 
-    const precioCents = p.precio ? Math.round(parseFloat(p.precio) * 100) : 0;
+    const precioCents = precioNetoClienteCents(p);
+    row.dataset.precioMinorista = String(p.precio || 0);
+    row.dataset.precioMayorista = String(p.precio1 || 0);
     row.querySelector('.precio-input').value = (precioCents/100).toFixed(2);
 
     const variedadSelect = row.querySelector('.variedad-select');
@@ -291,7 +311,6 @@ function selectProduct(p, row, suggestionsContainer) {
             opt.value = v.nomgusto || '';
             opt.textContent = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '');
             opt.dataset.gusto = v.idcodgusto || '';
-            opt.dataset.precio = precioCents;
             opt.dataset.iva = ivaRate;
             variedadSelect.appendChild(opt);
             if (p.matched_variant && String(v.idcodgusto) === String(p.matched_variant.idcodgusto)) {
@@ -368,7 +387,10 @@ clienteInput.addEventListener('input', function() {
                 data.forEach(c => {
                     const div = document.createElement('div');
                     div.className = 'suggestion-item';
-                    div.innerHTML = '<strong>' + esc(c.name) + '</strong> <span class="text-muted">' + esc(c.email || '') + ' ' + esc(c.phone || '') + '</span>';
+                    const cat = c.categoria || 'minorista';
+                    const aplicaMayorista = cat === 'mayorista' || (cat === 'profesional' && parseInt(c.precio_mayorista || 0) > 0);
+                    const nivel = aplicaMayorista ? ' · precio mayorista' : (cat === 'profesional' ? ' · precio minorista' : '');
+                    div.innerHTML = '<strong>' + esc(c.name) + '</strong> <span class="text-muted">' + esc(c.email || '') + ' ' + esc(c.phone || '') + nivel + '</span>';
                     div.addEventListener('mousedown', function(e) {
                         e.preventDefault();
                         document.getElementById('clienteId').value = c.id || 0;
@@ -379,6 +401,8 @@ clienteInput.addEventListener('input', function() {
                         document.getElementById('clienteDirec').value = (c.address || '') + ', ' + (c.city || '');
                         clienteInput.value = c.name || '';
                         clienteSuggestions.innerHTML = '';
+                        clienteUsaPrecioMayorista = aplicaMayorista;
+                        aplicarPrecioClienteEnFilas();
                     });
                     clienteSuggestions.appendChild(div);
                 });

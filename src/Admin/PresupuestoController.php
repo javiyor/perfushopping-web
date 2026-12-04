@@ -220,8 +220,7 @@ final class PresupuestoController
         $adminUser = $auth->requirePermiso('presupuestos');
 
         $q = trim((string)($_GET['q'] ?? ''));
-        $repo = new PresupuestoRepo();
-        $results = $repo->findClienteWeb($q);
+        $results = (new FacturaRepo())->findClienteWeb($q);
 
         if (empty($results)) {
             $cuitsToTry = [];
