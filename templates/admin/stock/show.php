@@ -75,7 +75,7 @@ if (!$producto):
                     <tbody>
                         <?php foreach ($variantes as $v): ?>
                             <tr>
-                                <td><?= htmlspecialchars((string)($v['nomgusto'] ?? '-')) ?></td>
+                                <td><?= htmlspecialchars((string)($v['nomgusto'] ?? '-')) ?><?= (int)($v['discont'] ?? 0) === 1 ? ' <span class="badge bg-warning text-dark">Discontinuado</span>' : '' ?></td>
                                 <td class="small text-muted"><?= htmlspecialchars((string)($v['codscan'] ?? '-')) ?></td>
                                 <td class="text-center">
                                     <?php $s = (int)($v['stockact'] ?? 0); ?>

@@ -163,6 +163,9 @@ final class CartController
             $variants = $repo->variants($productId);
             $chosen = null;
             foreach ($variants as $v) {
+                if ($chosen === null) {
+                    $chosen = $v;
+                }
                 if ((int)($v['discont'] ?? 0) === 0) {
                     $chosen = $v;
                     break;

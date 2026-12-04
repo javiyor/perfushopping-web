@@ -359,7 +359,8 @@ function buildVariantOptions(variants) {
     (variants || []).forEach(v => {
         const nombre = escHtml(v.nomgusto || '');
         const barra = v.codscan ? ' · BAR: ' + escHtml(v.codscan) : '';
-        html += '<option value="' + (v.idcodgusto || 0) + '">' + nombre + barra + '</option>';
+        const discont = Number(v.discont || 0) === 1 ? ' · DISCONTINUADO' : '';
+        html += '<option value="' + (v.idcodgusto || 0) + '">' + nombre + barra + discont + '</option>';
     });
     return html;
 }
@@ -377,10 +378,12 @@ function addItemRow(product) {
     const matchedVariant = variants.find(v => (parseInt(v.idcodgusto) || 0) === matchedVariantId);
     const matchedVariantName = product.matched_nomgusto || (matchedVariant && matchedVariant.nomgusto) || '';
     const matchedVariantCodscan = product.matched_codscan || (matchedVariant && matchedVariant.codscan) || '';
+    const matchedVariantDiscontinued = Number((matchedVariant && matchedVariant.discont) ?? product.matched_discont ?? 0) === 1;
     const variantCell = matchedVariantId > 0
         ? '<input type="hidden" name="idcodgusto[]" value="' + matchedVariantId + '" />' +
             '<div class="fw-semibold text-primary">' + escHtml(matchedVariantName) + '</div>' +
-            '<div class="small text-muted">Codscan: ' + escHtml(matchedVariantCodscan) + '</div>'
+            '<div class="small text-muted">Codscan: ' + escHtml(matchedVariantCodscan) + '</div>' +
+            (matchedVariantDiscontinued ? '<div class="small text-warning fw-semibold">Discontinuado · revisar antes de pedir</div>' : '')
         : '<select class="form-select form-select-sm" name="idcodgusto[]">' + buildVariantOptions(variants) + '</select>';
 
     tr.innerHTML =

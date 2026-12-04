@@ -341,7 +341,7 @@ final class StockController
         if ($productoId > 0) {
             $producto = $repo->productoDetalle($productoId);
             if ($producto) {
-                $variantes = $repo->variantesPorProducto($productoId);
+                $variantes = $repo->variantesPorProducto($productoId, true);
                 $initialAjusteItems[] = [
                     'idprodu' => (int)$producto['idprodu'],
                     'produ' => (string)($producto['produ'] ?? ''),
@@ -370,7 +370,7 @@ final class StockController
                 $detalle = $repo->productoDetalle($idprodu);
                 if ($idprodu <= 0 || !$detalle) continue;
                 $idcodgusto = (int)($item['idcodgusto'] ?? 0);
-                $variantesItem = $repo->variantesPorProducto($idprodu);
+                $variantesItem = $repo->variantesPorProducto($idprodu, true);
                 if ($idcodgusto > 0 && !array_filter($variantesItem, static fn(array $v): bool => (int)($v['idcodgusto'] ?? 0) === $idcodgusto)) {
                     if (!empty($item['nomgusto'])) {
                         $variantesItem[] = ['idcodgusto' => $idcodgusto, 'nomgusto' => (string)$item['nomgusto'], 'codscan' => (string)($item['codscan'] ?? '')];
@@ -695,7 +695,7 @@ public function searchAjusteProductos(array $params): void
         }
 
         foreach ($products as $i => $p) {
-            $variants = $repo->variantesPorProducto((int)$p['idprodu']);
+            $variants = $repo->variantesPorProducto((int)$p['idprodu'], true);
             $matchedId = (int)($p['matched_variant_id'] ?? 0);
             if ($matchedId > 0) {
                 $hasMatchedVariant = false;
@@ -760,7 +760,7 @@ public function ajusteVariantes(array $params): void
         if ($id <= 0) { Response::json([]); return; }
 
         $repo = new StockRepo();
-        Response::json($repo->variantesPorProducto($id));
+        Response::json($repo->variantesPorProducto($id, true));
     }
 
     public function stockEnDeposito(array $params): void

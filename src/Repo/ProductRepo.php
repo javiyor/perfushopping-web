@@ -37,7 +37,7 @@ final class ProductRepo
             $params[':codsub'] = $codsub;
         }
         if ($q !== '') {
-            $where[] = '(MATCH(p.produ) AGAINST (:q IN BOOLEAN MODE) OR EXISTS (SELECT 1 FROM gustos g WHERE g.idprodu=p.idprodu AND g.discont=0 AND (g.nomgusto LIKE :qlike OR g.codscan LIKE :qlike)))';
+            $where[] = '(MATCH(p.produ) AGAINST (:q IN BOOLEAN MODE) OR EXISTS (SELECT 1 FROM gustos g WHERE g.idprodu=p.idprodu AND (g.nomgusto LIKE :qlike OR g.codscan LIKE :qlike)))';
             $params[':q'] = $q . '*';
             $params[':qlike'] = '%' . $q . '%';
         }
@@ -48,7 +48,7 @@ final class ProductRepo
               r.nomrub,
               s.nomsub,
               i.tiva,
-              (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu AND g.discont=0) AS variants_count
+              (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu) AS variants_count
             FROM producto p
             LEFT JOIN rubros r ON r.codrub = p.codrub
             LEFT JOIN subrubro s ON s.codsub = p.codsub
@@ -84,7 +84,7 @@ final class ProductRepo
         if ($modo === 'manual') {
             $sql = "
                 SELECT p.idprodu, p.produ, p.precio, p.precio1, p.imagen, r.nomrub, s.nomsub, i.tiva,
-                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu AND g.discont=0) AS variants_count
+                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu) AS variants_count
                 FROM portada_productos pp
                 INNER JOIN producto p ON p.idprodu = pp.idprodu
                 LEFT JOIN rubros r ON r.codrub = p.codrub
@@ -106,7 +106,7 @@ final class ProductRepo
         if ($modo === 'rubro' && (int)($cfg['codrub'] ?? 0) > 0) {
             $sql = "
                 SELECT p.idprodu, p.produ, p.precio, p.precio1, p.imagen, r.nomrub, s.nomsub, i.tiva,
-                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu AND g.discont=0) AS variants_count
+                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu) AS variants_count
                 FROM producto p
                 LEFT JOIN rubros r ON r.codrub = p.codrub
                 LEFT JOIN subrubro s ON s.codsub = p.codsub
@@ -123,7 +123,7 @@ final class ProductRepo
         if ($modo === 'marca' && (int)($cfg['codsub'] ?? 0) > 0) {
             $sql = "
                 SELECT p.idprodu, p.produ, p.precio, p.precio1, p.imagen, r.nomrub, s.nomsub, i.tiva,
-                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu AND g.discont=0) AS variants_count
+                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu) AS variants_count
                 FROM producto p
                 LEFT JOIN rubros r ON r.codrub = p.codrub
                 LEFT JOIN subrubro s ON s.codsub = p.codsub
@@ -140,7 +140,7 @@ final class ProductRepo
         if ($modo === 'ultimos') {
             $sql = "
                 SELECT p.idprodu, p.produ, p.precio, p.precio1, p.imagen, r.nomrub, s.nomsub, i.tiva,
-                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu AND g.discont=0) AS variants_count
+                       (SELECT COUNT(*) FROM gustos g WHERE g.idprodu=p.idprodu) AS variants_count
                 FROM producto p
                 LEFT JOIN rubros r ON r.codrub = p.codrub
                 LEFT JOIN subrubro s ON s.codsub = p.codsub
@@ -179,6 +179,7 @@ final class ProductRepo
                 g.idcodgusto,
                 g.nomgusto,
                 g.codscan,
+                g.discont,
                 COALESCE(ent.entradas, 0) - COALESCE(sal.salidas, 0) AS stockact
             FROM gustos g
             LEFT JOIN (
@@ -187,7 +188,7 @@ final class ProductRepo
                 INNER JOIN stockcab sc ON sd.idstockcab = sc.idcabstock
                 INNER JOIN deposito d ON sc.iddepoh = d.iddepo
                 INNER JOIN gustos gf ON gf.idcodgusto = sd.idcodgusto
-                WHERE d.marca = 2 AND gf.idprodu = :id_ent AND gf.discont = 0
+                WHERE d.marca = 2 AND gf.idprodu = :id_ent
                 GROUP BY sd.idcodgusto
             ) ent ON ent.idcodgusto = g.idcodgusto
             LEFT JOIN (
@@ -196,11 +197,11 @@ final class ProductRepo
                 INNER JOIN stockcab sc ON sd.idstockcab = sc.idcabstock
                 INNER JOIN deposito d ON sc.iddepod = d.iddepo
                 INNER JOIN gustos gf ON gf.idcodgusto = sd.idcodgusto
-                WHERE d.marca = 2 AND gf.idprodu = :id_sal AND gf.discont = 0
+                WHERE d.marca = 2 AND gf.idprodu = :id_sal
                 GROUP BY sd.idcodgusto
             ) sal ON sal.idcodgusto = g.idcodgusto
-            WHERE g.idprodu = :id AND g.discont = 0
-            ORDER BY g.nomgusto ASC
+            WHERE g.idprodu = :id
+            ORDER BY g.discont ASC, g.nomgusto ASC
         ");
         $st->execute([':id' => $idprodu, ':id_ent' => $idprodu, ':id_sal' => $idprodu]);
         return $st->fetchAll();
@@ -251,7 +252,7 @@ final class ProductRepo
             FROM gustos g
             INNER JOIN producto p ON p.idprodu=g.idprodu
             LEFT JOIN ivaprodu i ON i.codivaprodu=p.iva
-            WHERE g.idcodgusto=:g AND g.discont=0 AND p.enweb=1 AND p.codrub NOT IN (" . $excluded . ") AND LOWER(p.produ) NOT LIKE :tester
+            WHERE g.idcodgusto=:g AND p.enweb=1 AND p.codrub NOT IN (" . $excluded . ") AND LOWER(p.produ) NOT LIKE :tester
             LIMIT 1
         ");
         $st->execute([':g' => $idcodgusto, ':g_ent' => $idcodgusto, ':g_sal' => $idcodgusto, ':tester' => '%tester%']);

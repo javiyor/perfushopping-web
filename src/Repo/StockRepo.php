@@ -248,11 +248,11 @@ final class StockRepo
     public function variantesConStock(int $idprodu): array
     {
         $st = Db::pdo()->prepare('
-            SELECT MIN(g.idcodgusto) AS idcodgusto, g.nomgusto, g.codscan, g.stockact
+            SELECT MIN(g.idcodgusto) AS idcodgusto, g.nomgusto, g.codscan, g.stockact, g.discont
             FROM gustos g
-            WHERE g.idprodu = :id AND g.discont = 0
-            GROUP BY g.nomgusto, g.codscan, g.stockact
-            ORDER BY g.nomgusto ASC
+            WHERE g.idprodu = :id
+            GROUP BY g.nomgusto, g.codscan, g.stockact, g.discont
+            ORDER BY g.discont ASC, g.nomgusto ASC
         ');
         $st->execute([':id' => $idprodu]);
         return $st->fetchAll();
@@ -730,12 +730,13 @@ final class StockRepo
             SELECT g.idcodgusto AS matched_variant_id,
                    g.nomgusto AS matched_nomgusto,
                    g.codscan AS matched_codscan,
+                   g.discont AS matched_discont,
                    p.idprodu, p.codprodu, p.produ, p.codprodup, p.precio, p.precomp, p.stocact,
                    ' . $codbarraSelect . '
             FROM gustos g
             INNER JOIN producto p ON p.idprodu = g.idprodu
             WHERE TRIM(g.codscan) = :codscan
-            ORDER BY g.idcodgusto ASC
+            ORDER BY g.discont ASC, g.idcodgusto ASC
             LIMIT 1
         ');
         $st->execute([':codscan' => $codscan]);
@@ -745,7 +746,7 @@ final class StockRepo
         }
         $row['idprodu'] = (int)$row['idprodu'];
         $row['matched_variant_id'] = (int)$row['matched_variant_id'];
-        $row['variants'] = $this->variantesPorProducto((int)$row['idprodu']);
+        $row['variants'] = $this->variantesPorProducto((int)$row['idprodu'], true);
         $row['stock_total'] = (int)($row['stocact'] ?? 0);
         return $row;
     }
@@ -787,18 +788,18 @@ final class StockRepo
 
         $st = Db::pdo()->prepare('
             SELECT DISTINCT p.idprodu, p.codprodu, p.produ, p.codprodup, ' . $codbarraSelect . ', p.stocact, p.precomp, p.precio,
-                (SELECT g2.idcodgusto
+                 (SELECT g2.idcodgusto
                  FROM gustos g2
-                 WHERE g2.idprodu = p.idprodu AND g2.codscan = :exactVariant AND g2.discont = 0
-                 ORDER BY g2.idcodgusto ASC LIMIT 1) AS matched_variant_id,
+                 WHERE g2.idprodu = p.idprodu AND g2.codscan = :exactVariant
+                 ORDER BY g2.discont ASC, g2.idcodgusto ASC LIMIT 1) AS matched_variant_id,
                 (SELECT g3.idcodgusto
                  FROM gustos g3
-                 WHERE g3.idprodu = p.idprodu AND g3.discont = 0
-                 ORDER BY g3.idcodgusto ASC LIMIT 1) AS first_variant_id,
+                 WHERE g3.idprodu = p.idprodu
+                 ORDER BY g3.discont ASC, g3.idcodgusto ASC LIMIT 1) AS first_variant_id,
                 (SELECT g4.idcodgusto
                  FROM gustos g4
-                 WHERE g4.idprodu = p.idprodu AND g4.codscan = :exactBarcode AND g4.discont = 0
-                 ORDER BY g4.idcodgusto ASC LIMIT 1) AS barcode_variant_id
+                 WHERE g4.idprodu = p.idprodu AND g4.codscan = :exactBarcode
+                 ORDER BY g4.discont ASC, g4.idcodgusto ASC LIMIT 1) AS barcode_variant_id
             FROM producto p
             WHERE ' . implode(' OR ', $where) . '
                 OR EXISTS (SELECT 1 FROM gustos g WHERE g.idprodu = p.idprodu AND g.codscan LIKE :likeBarcode)
@@ -822,12 +823,13 @@ final class StockRepo
                     SELECT g.idcodgusto AS matched_variant_id,
                            g.nomgusto AS matched_nomgusto,
                            g.codscan AS matched_codscan,
+                           g.discont AS matched_discont,
                            p.idprodu, p.codprodu, p.produ, p.codprodup, p.precio, p.precomp, p.stocact,
                            ' . $codbarraSelect . '
                     FROM gustos g
                     INNER JOIN producto p ON p.idprodu = g.idprodu
-                    WHERE g.codscan = :c AND g.discont = 0
-                    ORDER BY g.idcodgusto ASC
+                    WHERE g.codscan = :c
+                    ORDER BY g.discont ASC, g.idcodgusto ASC
                     LIMIT 1
                 ');
                 $st2->execute([':c' => $q]);
@@ -846,6 +848,7 @@ final class StockRepo
                         $products[$existsIndex]['matched_variant_id'] = (int)$byCode['matched_variant_id'];
                         $products[$existsIndex]['matched_nomgusto'] = (string)$byCode['matched_nomgusto'];
                         $products[$existsIndex]['matched_codscan'] = (string)$byCode['matched_codscan'];
+                        $products[$existsIndex]['matched_discont'] = (int)$byCode['matched_discont'];
                     }
                 }
             } catch (\Throwable $e) {
@@ -857,11 +860,11 @@ final class StockRepo
         foreach ($products as $idx => $pr) {
             $idprodu = (int)$pr['idprodu'];
             $st3 = Db::pdo()->prepare('
-                SELECT idcodgusto, nomgusto, codscan, stockact
+                SELECT idcodgusto, nomgusto, codscan, stockact, discont
                 FROM gustos
-                WHERE idprodu = :id AND discont = 0
-                GROUP BY idcodgusto, nomgusto, codscan, stockact
-                ORDER BY nomgusto ASC
+                WHERE idprodu = :id
+                GROUP BY idcodgusto, nomgusto, codscan, stockact, discont
+                ORDER BY discont ASC, nomgusto ASC
             ');
             $st3->execute([':id' => $idprodu]);
             $products[$idx]['variants'] = $st3->fetchAll();
@@ -872,14 +875,15 @@ final class StockRepo
         return $products;
     }
 
-    public function variantesPorProducto(int $idprodu): array
+    public function variantesPorProducto(int $idprodu, bool $incluirDiscontinuados = false): array
     {
+        $estadoWhere = $incluirDiscontinuados ? '' : ' AND discont = 0';
         $st = Db::pdo()->prepare('
-            SELECT MIN(idcodgusto) AS idcodgusto, nomgusto, codscan, stockact
+            SELECT MIN(idcodgusto) AS idcodgusto, nomgusto, codscan, stockact, discont
             FROM gustos
-            WHERE idprodu = :id AND discont = 0
-            GROUP BY nomgusto, codscan, stockact
-            ORDER BY nomgusto ASC
+            WHERE idprodu = :id' . $estadoWhere . '
+            GROUP BY nomgusto, codscan, stockact, discont
+            ORDER BY discont ASC, nomgusto ASC
         ');
         $st->execute([':id' => $idprodu]);
         return $st->fetchAll();

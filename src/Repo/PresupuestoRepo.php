@@ -197,10 +197,10 @@ final class PresupuestoRepo
         foreach ($products as $idx => $pr) {
             $idprodu = (int)$pr['idprodu'];
             $st3 = $pdo->prepare('
-                SELECT idcodgusto, nomgusto, codscan, stockact
+                SELECT idcodgusto, nomgusto, codscan, stockact, discont
                 FROM gustos
-                WHERE idprodu = :id AND discont = 0
-                GROUP BY nomgusto
+                WHERE idprodu = :id
+                GROUP BY idcodgusto, nomgusto, codscan, stockact, discont
                 ORDER BY nomgusto ASC
                 LIMIT 20
             ');

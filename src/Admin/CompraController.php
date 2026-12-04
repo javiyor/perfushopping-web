@@ -537,6 +537,7 @@ final class CompraController
                         'idcodgusto' => (int)$scanned['matched_variant_id'],
                         'nomgusto' => (string)($scanned['matched_nomgusto'] ?? ''),
                         'codscan' => trim((string)($scanned['matched_codscan'] ?? $q)),
+                        'discont' => (int)($scanned['matched_discont'] ?? 0),
                     ],
                     'variants' => $scanned['variants'] ?? [],
                 ]]);
@@ -556,7 +557,7 @@ final class CompraController
 
         $out = [];
         foreach ($prod as $p) {
-            $variants = (new StockRepo())->variantesPorProducto((int)$p['idprodu']);
+            $variants = (new StockRepo())->variantesPorProducto((int)$p['idprodu'], true);
             $matched = null;
             $matchedId = (int)($p['matched_variant_id'] ?? $p['barcode_variant_id'] ?? 0);
             if ($matchedId > 0) {
@@ -566,6 +567,7 @@ final class CompraController
                             'idcodgusto' => $matchedId,
                             'nomgusto' => (string)($v['nomgusto'] ?? ''),
                             'codscan' => (string)($v['codscan'] ?? ''),
+                            'discont' => (int)($v['discont'] ?? 0),
                         ];
                         break;
                     }
@@ -595,7 +597,7 @@ final class CompraController
         $stockRepo = new StockRepo();
         foreach ($items as $i => $item) {
             $idprodu = (int)($item['idprodu'] ?? 0);
-            $items[$i]['variants'] = $idprodu > 0 ? $stockRepo->variantesPorProducto($idprodu) : [];
+            $items[$i]['variants'] = $idprodu > 0 ? $stockRepo->variantesPorProducto($idprodu, true) : [];
         }
         // El formulario muestra la razón real aunque la factura se haya guardado vacía.
         $compra['razon_proveedor'] = trim((string)($compra['razon_proveedor'] ?? ''))

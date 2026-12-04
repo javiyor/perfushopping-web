@@ -179,7 +179,7 @@ final class RemitoRepo
         if (ctype_digit($q) || preg_match('/^\d{8,13}$/', $q)) {
             $st2 = $pdo->prepare('
                 SELECT p.idprodu, p.codprodu, p.produ, p.precio, p.codprodup, p.enweb,
-                       g.idcodgusto, g.nomgusto AS matched_nomgusto
+                       g.idcodgusto, g.nomgusto AS matched_nomgusto, g.discont AS matched_discont
                 FROM gustos g
                 INNER JOIN producto p ON p.idprodu = g.idprodu
                 WHERE g.codscan = :c
@@ -192,8 +192,9 @@ final class RemitoRepo
                     'idcodgusto' => (int)$byCode['idcodgusto'],
                     'nomgusto' => $byCode['matched_nomgusto'],
                     'codscan' => $q,
+                    'discont' => (int)$byCode['matched_discont'],
                 ];
-                unset($byCode['idcodgusto'], $byCode['matched_nomgusto']);
+                unset($byCode['idcodgusto'], $byCode['matched_nomgusto'], $byCode['matched_discont']);
                 $exists = false;
                 foreach ($products as $pr) {
                     if ((int)$pr['idprodu'] === (int)$byCode['idprodu']) {
@@ -210,11 +211,11 @@ final class RemitoRepo
         foreach ($products as $idx => $pr) {
             $idprodu = (int)$pr['idprodu'];
             $st3 = $pdo->prepare('
-                SELECT idcodgusto, nomgusto, codscan, stockact
+                SELECT idcodgusto, nomgusto, codscan, stockact, discont
                 FROM gustos
-                WHERE idprodu = :id AND discont = 0
-                GROUP BY nomgusto
-                ORDER BY nomgusto ASC
+                WHERE idprodu = :id
+                GROUP BY idcodgusto, nomgusto, codscan, stockact, discont
+                ORDER BY discont ASC, nomgusto ASC
                 LIMIT 20
             ');
             $st3->execute([':id' => $idprodu]);

@@ -973,11 +973,11 @@ $st = $pdo->prepare('
             $idprodu = (int)$pr['idprodu'];
 
             $st3 = $pdo->prepare('
-                SELECT idcodgusto, nomgusto, codscan, stockact
+                SELECT idcodgusto, nomgusto, codscan, stockact, discont
                 FROM gustos
-                WHERE idprodu = :id AND discont = 0
-                GROUP BY idcodgusto, nomgusto, codscan, stockact
-                ORDER BY nomgusto ASC
+                WHERE idprodu = :id
+                GROUP BY idcodgusto, nomgusto, codscan, stockact, discont
+                ORDER BY discont ASC, nomgusto ASC
             ');
             $st3->execute([':id' => $idprodu]);
             $products[$idx]['variants'] = $st3->fetchAll();

@@ -830,7 +830,7 @@ final class CompraRepo
 
     public function resolveVariant(int $idprodu): ?int
     {
-        $st = Db::pdo()->prepare('SELECT MIN(idcodgusto) AS g FROM gustos WHERE idprodu = :id AND discont = 0');
+        $st = Db::pdo()->prepare('SELECT idcodgusto AS g FROM gustos WHERE idprodu = :id ORDER BY discont ASC, idcodgusto ASC LIMIT 1');
         $st->execute([':id' => $idprodu]);
         $v = $st->fetchColumn();
         return $v !== false && $v !== null ? (int)$v : null;

@@ -264,7 +264,7 @@ function selectProduct(p, row, suggestionsContainer) {
         p.variants.forEach((v, i) => {
             const opt = document.createElement('option');
             opt.value = v.nomgusto || '';
-            opt.textContent = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '');
+            opt.textContent = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '') + (Number(v.discont || 0) === 1 ? ' · DISCONTINUADO' : '');
             opt.dataset.gusto = v.idcodgusto || '';
             variedadSelect.appendChild(opt);
             if (p.matched_variant && String(v.idcodgusto) === String(p.matched_variant.idcodgusto)) {

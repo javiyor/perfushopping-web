@@ -775,6 +775,7 @@ function searchProd(q, explicit = false, sequence = null, revision = productInpu
                         idcodgusto: Number(matchedVariant.idcodgusto),
                         producto: p.produ,
                         variedad: matchedVariant.nomgusto || barcode.match.variedad || '',
+                        discont: Number(matchedVariant.discont || 0) === 1,
                         qty: 1,
                         unit_price_cents: priceCents,
                         precio1_cents: precio1Cents,
@@ -858,6 +859,7 @@ function searchProd(q, explicit = false, sequence = null, revision = productInpu
                     : getDisplayPrice(priceCents, ivaRate);
                 const stockDep = p.stock_deposito ?? 0;
                 const stockTot = p.stock_total ?? 0;
+                const allVariantsDiscontinued = (p.variants || []).length > 0 && (p.variants || []).every(v => Number(v.discont || 0) === 1);
                 const promoHint = hasPromo
                     ? '<div class="small text-success fw-semibold">Oferta contado/transferencia: $' + fmtPrice(promoFinalCents) + (p.promo_pos_remaining !== null ? ' · quedan ' + Number(p.promo_pos_remaining) : '') + '</div>'
                     : '';
@@ -869,6 +871,7 @@ function searchProd(q, explicit = false, sequence = null, revision = productInpu
                     <div style="flex:1;min-width:0">
                         <div class="prod-name">${esc(p.produ)}</div>
                         <div class="prod-code">${esc(p.codprodu)} ${p.codprodup ? '| ' + esc(p.codprodup) : ''}</div>
+                        ${allVariantsDiscontinued ? '<div class="small text-warning fw-semibold">Discontinuado · revisar antes de pedir</div>' : ''}
                         <div style="font-size:11px;color:#6c757d;margin-top:2px">
                             <span class="text-success fw-semibold">Dep: ${stockDep}</span>
                             <span class="ms-2 text-muted">Total: ${stockTot}</span>
@@ -928,6 +931,7 @@ function showVariantPicker(p, priceCents, precio1Cents, ivaRate) {
         const vStockTot = v.stock_total ?? 0;
         html += '<div class="suggestion-item variant-item" data-id="' + v.idcodgusto + '" data-nom="' + esc(v.nomgusto) + '" data-cod="' + esc(String(v.idcodgusto)) + '">'
             + esc(v.nomgusto) + cs + ' <span class="text-muted" style="font-size:10px">#'+v.idcodgusto+'</span>'
+            + (Number(v.discont || 0) === 1 ? ' <span class="text-warning fw-semibold" style="font-size:10px">Discontinuado</span>' : '')
             + ' <span class="text-success" style="font-size:11px">Dep: ' + vStockDep + '</span>'
             + ' <span class="text-muted" style="font-size:11px">Total: ' + vStockTot + '</span>'
             + '</div>';
@@ -947,6 +951,7 @@ function showVariantPicker(p, priceCents, precio1Cents, ivaRate) {
                 idcodgusto: parseInt(gustoId),
                 producto: p.produ,
                 variedad: nom,
+                discont: Number((p.variants || []).find(v => Number(v.idcodgusto) === Number(gustoId))?.discont || 0) === 1,
                 qty: 1,
                 unit_price_cents: priceCents,
                 precio1_cents: precio1Cents,
@@ -1000,6 +1005,7 @@ function addToCart(item) {
             idcodgusto: item.idcodgusto || 0,
             producto: item.producto,
             variedad: item.variedad || '',
+            discont: Boolean(item.discont),
             qty: item.qty || 1,
             net_price_cents: netPrice,
             precio1_cents: item.precio1_cents || 0,
@@ -1038,6 +1044,7 @@ function renderCart() {
                 <div class="ci-name">
                     <div class="ci-prod">${esc(item.producto)}</div>
                     <div class="ci-var">${item.variedad ? esc(item.variedad) : '—'}</div>
+                    ${item.discont ? '<div class="small text-warning fw-semibold">Discontinuado</div>' : ''}
                     ${promoQty > 0 ? '<div class="small text-success fw-semibold">Oferta efectivo/transferencia' + (item.promo_pos_until ? ' · hasta ' + esc(item.promo_pos_until) : '') + '</div>' : ''}
                     ${item.fecompra ? '<div style="font-size:10px">' + fecompraBadge(item.fecompra) + '</div>' : ''}
                 </div>

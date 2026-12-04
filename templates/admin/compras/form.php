@@ -461,7 +461,7 @@ function addRow(data) {
         const options = ['<option value="">—</option>'];
         data.variants.forEach(function(v) {
             const id = parseInt(v.idcodgusto) || 0;
-            const label = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '');
+            const label = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '') + (Number(v.discont || 0) === 1 ? ' · DISCONTINUADO' : '');
             options.push('<option value="' + id + '" data-gusto="' + id + '" data-idprodu="' + (data.idprodu || '') + '">' + esc(label) + '</option>');
         });
         vs.innerHTML = options.join('');
@@ -590,7 +590,7 @@ function selectProduct(p, row, container) {
             opt.value = v.idcodgusto || '';
             opt.dataset.gusto = v.idcodgusto || '';
             opt.dataset.idprodu = p.idprodu || '';
-            opt.textContent = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '');
+            opt.textContent = (v.nomgusto || '') + (v.codscan ? ' (' + v.codscan + ')' : '') + (Number(v.discont || 0) === 1 ? ' · DISCONTINUADO' : '');
             vs.appendChild(opt);
             if (p.matched_variant && String(v.idcodgusto) === String(p.matched_variant.idcodgusto)) {
                 selectedIdx = i + 1;
@@ -601,7 +601,7 @@ function selectProduct(p, row, container) {
             opt.value = p.matched_variant.idcodgusto || '';
             opt.dataset.gusto = p.matched_variant.idcodgusto || '';
             opt.dataset.idprodu = p.idprodu || '';
-            opt.textContent = (p.matched_variant.nomgusto || '') + (p.matched_variant.codscan ? ' (' + p.matched_variant.codscan + ')' : '');
+            opt.textContent = (p.matched_variant.nomgusto || '') + (p.matched_variant.codscan ? ' (' + p.matched_variant.codscan + ')' : '') + (Number(p.matched_variant.discont || 0) === 1 ? ' · DISCONTINUADO' : '');
             vs.appendChild(opt);
             selectedIdx = vs.options.length - 1;
         }
@@ -620,7 +620,7 @@ function selectProduct(p, row, container) {
         opt.value = p.matched_variant.idcodgusto;
         opt.dataset.gusto = p.matched_variant.idcodgusto;
         opt.dataset.idprodu = p.idprodu || '';
-        opt.textContent = (p.matched_variant.nomgusto || '') + (p.matched_variant.codscan ? ' (' + p.matched_variant.codscan + ')' : '');
+        opt.textContent = (p.matched_variant.nomgusto || '') + (p.matched_variant.codscan ? ' (' + p.matched_variant.codscan + ')' : '') + (Number(p.matched_variant.discont || 0) === 1 ? ' · DISCONTINUADO' : '');
         vs.appendChild(opt);
         vs.selectedIndex = 1;
         vs.disabled = true;
