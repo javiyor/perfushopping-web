@@ -25,16 +25,16 @@ $impresoraEtiquetas = $impresoraEtiquetas ?? null;
 body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .config-bar { display:none; }
 .label-grid { display:flex; flex-direction:column; gap:2mm; padding:2mm 1mm; }
-.label-row { display:grid; grid-template-columns:34mm 34mm; column-gap:10mm; justify-content:center; width:80mm; min-height:26mm; }
+.label-row { display:grid; grid-template-columns:29mm 29mm; column-gap:20mm; justify-content:center; width:80mm; min-height:26mm; }
 .label {
-    width:34mm; min-height:25mm; margin:0;
+    width:29mm; min-height:25mm; margin:0;
     display:flex; flex-direction:column; align-items:center;
     border:1px dashed #ccc; overflow:hidden; padding:0.8mm;
 }
-.label .row-produ { font-size:6px; font-weight:bold; text-align:center; line-height:1.15; max-height:7mm; overflow:hidden; word-break:break-all; width:100%; }
-.label .row-id { font-size:6px; color:#555; text-align:center; margin:1px 0; }
-.label .row-price { font-size:10px; font-weight:bold; margin:1px 0; }
-.label .row-price-ws { font-size:6px; color:#666; }
+.label .row-produ { font-size:7px; font-weight:bold; text-align:center; line-height:1.15; max-height:6mm; overflow:hidden; word-break:break-all; width:100%; }
+.label .row-id { font-size:7px; color:#555; text-align:center; margin:1px 0; }
+.label .row-price { font-size:11px; font-weight:bold; margin:1px 0; }
+.label .row-price-ws { font-size:7px; color:#666; }
 .label .barcode-wrap { width:100%; margin-top:1px; line-height:0; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
@@ -46,8 +46,8 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     }
     .label-row {
         display:grid !important;
-        grid-template-columns:34mm 34mm !important;
-        column-gap:10mm !important;
+        grid-template-columns:29mm 29mm !important;
+        column-gap:20mm !important;
         justify-content:center !important;
         width:80mm !important;
         height:26mm !important;
@@ -57,7 +57,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         page-break-after:always;
     }
     .label-row:last-child { break-after:auto; page-break-after:auto; }
-    .label { width:34mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
+    .label { width:29mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
     .label { border:none; }
     .config-bar { display:none !important; }
     .selection-form { display:none !important; }
