@@ -2,6 +2,7 @@
 $list = $list ?? [];
 $sucursales = $sucursales ?? [];
 $flash = $flash ?? null;
+$baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
 ?>
 <?php if ($flash): ?>
 <div class="alert alert-<?= ($flash['type'] ?? '') === 'ok' ? 'success' : 'danger' ?> py-2">
@@ -11,7 +12,7 @@ $flash = $flash ?? null;
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
         <h4 class="fw-bold mb-1">Impresoras de tickets</h4>
-        <p class="text-muted small">Una impresora por punto de venta: imprime sola cada factura que se emite</p>
+        <p class="text-muted small mb-0">Asociá una impresora activa a cada punto de venta para imprimir las facturas.</p>
     </div>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-secondary btn-sm" href="/admin/impresion/spooler"><i class="bi bi-printer"></i> Spooler</a>
@@ -27,16 +28,15 @@ $flash = $flash ?? null;
                     <th>Nombre</th>
                     <th>Punto de venta</th>
                     <th>Sucursal</th>
-                    <th>Formato</th>
-                    <th>Token (agente local)</th>
-                    <th>Activa</th>
-                    <th title="Predeterminada para etiquetas de productos">Etiquetas</th>
-                    <th style="width:130px"></th>
+                    <th>Papel</th>
+                    <th>Estado</th>
+                    <th>Impresora de etiquetas</th>
+                    <th style="width:245px">Acciones</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (!$list): ?>
-                <tr><td colspan="8" class="text-center text-muted py-4">No hay impresoras. Agregá una por cada punto de venta.</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">Todavía no hay impresoras configuradas. Agregá una por cada punto de venta.</td></tr>
                 <?php else: ?>
                     <?php foreach ($list as $imp): ?>
                     <tr>
@@ -44,12 +44,11 @@ $flash = $flash ?? null;
                         <td><span class="badge bg-primary">PV <?= (int)($imp['punto_venta'] ?? 0) ?></span></td>
                         <td class="small"><?= htmlspecialchars((string)($imp['sucursal_nombre'] ?? '—')) ?></td>
                         <td class="small"><?= htmlspecialchars((string)($imp['formato'] ?? '80mm')) ?></td>
-                        <td class="small"><code><?= htmlspecialchars(substr((string)($imp['token'] ?? ''), 0, 8)) ?>…</code></td>
                         <td>
                             <?php if (!empty($imp['activo'])): ?>
-                                <span class="badge bg-success">Sí</span>
+                                <span class="badge bg-success">Activa</span>
                             <?php else: ?>
-                                <span class="badge bg-secondary">No</span>
+                                <span class="badge bg-secondary">Inactiva</span>
                             <?php endif; ?>
                         </td>
                         <td>
@@ -58,27 +57,27 @@ $flash = $flash ?? null;
                                     <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
                                     <input type="hidden" name="id" value="<?= (int)$imp['id'] ?>" />
                                     <input type="hidden" name="quitar" value="1" />
-                                    <button type="submit" class="btn btn-sm badge text-bg-warning border-0" title="Quitar como impresora de etiquetas"><i class="bi bi-star-fill"></i> Predet.</button>
+                                    <button type="submit" class="btn btn-sm badge text-bg-warning border-0" title="Desmarcar como impresora para etiquetas"><i class="bi bi-star-fill"></i> Predeterminada</button>
                                 </form>
                             <?php else: ?>
                                 <form method="post" action="/admin/impresion/impresora/etiquetas" class="d-inline">
                                     <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
                                     <input type="hidden" name="id" value="<?= (int)$imp['id'] ?>" />
-                                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="Marcar como impresora de etiquetas de productos"><i class="bi bi-star"></i></button>
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="Usar para imprimir etiquetas de productos"><i class="bi bi-star"></i> Usar</button>
                                 </form>
                             <?php endif; ?>
                         </td>
                         <td>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="abrirModal(<?= (int)$imp['id'] ?>)" title="Editar"><i class="bi bi-pencil"></i></button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="abrirModal(<?= (int)$imp['id'] ?>)" title="Editar configuración"><i class="bi bi-pencil"></i> Editar</button>
                             <form method="post" action="/admin/impresion/impresora/toggle" class="d-inline">
                                 <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
                                 <input type="hidden" name="id" value="<?= (int)$imp['id'] ?>" />
-                                <button type="submit" class="btn btn-sm btn-outline-warning" title="Activar/Desactivar"><i class="bi bi-power"></i></button>
+                                <button type="submit" class="btn btn-sm btn-outline-warning" title="<?= !empty($imp['activo']) ? 'Desactivar' : 'Activar' ?>"><i class="bi bi-power"></i> <?= !empty($imp['activo']) ? 'Desactivar' : 'Activar' ?></button>
                             </form>
                             <form method="post" action="/admin/impresion/impresora/eliminar" class="d-inline" onsubmit="return confirm('¿Eliminar esta impresora?')">
                                 <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
                                 <input type="hidden" name="id" value="<?= (int)$imp['id'] ?>" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar"><i class="bi bi-trash"></i></button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar impresora"><i class="bi bi-trash"></i></button>
                             </form>
                         </td>
                     </tr>
@@ -89,9 +88,40 @@ $flash = $flash ?? null;
     </div>
 </div>
 
-<div class="alert alert-info small mt-3 mb-0">
-    Dejá abierta la página <a href="/admin/impresion/spooler"><strong>Spooler</strong></a> en la PC del punto de venta para impresión automática.
-    Para un agente local dedicado usá el token completo de la impresora con la API (<code>GET /api/print/jobs?token=...</code>).
+<div class="card border-primary-subtle bg-primary-subtle mt-3">
+    <div class="card-body">
+        <h6 class="fw-bold"><i class="bi bi-info-circle"></i> ¿Cómo activar la impresión automática?</h6>
+        <ol class="small mb-2">
+            <li>Verificá que haya una impresora <strong>activa</strong> para el punto de venta de la caja.</li>
+            <li>En la computadora de la caja, iniciá sesión y abrí el <a href="/admin/impresion/spooler"><strong>Spooler de impresión</strong></a>.</li>
+            <li>Dejá esa pantalla abierta. Las facturas nuevas se enviarán a la impresora automáticamente.</li>
+        </ol>
+        <div class="small text-muted">Para el uso habitual no hace falta copiar enlaces ni tokens. “Papel” indica el ancho configurado del ticket.</div>
+    </div>
+</div>
+
+<details class="card shadow-sm mt-3">
+    <summary class="card-header bg-white fw-semibold" style="cursor:pointer">Integración técnica con un agente local (opcional)</summary>
+    <div class="card-body">
+        <p class="small text-muted">Esto no es una página para abrir manualmente. Solo se usa si tenés un programa agente instalado en la computadora de impresión; el agente consulta la API con el token privado de cada impresora.</p>
+        <?php if ($list): ?>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Impresora</th><th>Punto de venta</th><th>Dirección para el agente</th><th></th></tr></thead>
+                <tbody>
+                    <?php foreach ($list as $imp): $apiUrl = $baseUrl . '/api/print/jobs?token=' . rawurlencode((string)($imp['token'] ?? '')); ?>
+                    <tr>
+                        <td><?= htmlspecialchars((string)($imp['nombre'] ?? '')) ?></td>
+                        <td>PV <?= (int)($imp['punto_venta'] ?? 0) ?></td>
+                        <td><code class="small text-break"><?= htmlspecialchars($apiUrl) ?></code></td>
+                        <td><button class="btn btn-sm btn-outline-secondary" type="button" onclick="copiarDireccionAgente(this)" data-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"><i class="bi bi-clipboard"></i> Copiar</button></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
+    </div>
 </div>
 
 <div class="modal fade" id="modalImpresora" tabindex="-1">
@@ -154,6 +184,22 @@ const impresoras = <?= json_encode(array_map(function($imp) {
         'activo' => !empty($imp['activo']),
     ];
 }, $list)) ?>;
+
+function copiarDireccionAgente(button) {
+    const url = button.dataset.url || '';
+    if (!url) return;
+    if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        window.prompt('Copiá la dirección del agente:', url);
+        return;
+    }
+    navigator.clipboard.writeText(url).then(function() {
+        const anterior = button.innerHTML;
+        button.innerHTML = '<i class="bi bi-check-lg"></i> Copiado';
+        setTimeout(function() { button.innerHTML = anterior; }, 1500);
+    }).catch(function() {
+        window.prompt('Copiá la dirección del agente:', url);
+    });
+}
 
 function abrirModal(id) {
     const modal = new bootstrap.Modal(document.getElementById('modalImpresora'));
