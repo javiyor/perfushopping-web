@@ -20,13 +20,14 @@ $impresoraEtiquetas = $impresoraEtiquetas ?? null;
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Etiquetas - <?= htmlspecialchars(mb_substr($productName, 0, 30)) ?></title>
 <style>
-@page { margin:0; size:80mm 297mm; }
+@page { margin:0; size:80mm 26mm; }
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .config-bar { display:none; }
-.label-grid { display:grid; grid-template-columns:repeat(2, 38mm); gap:2mm 1mm; justify-content:center; padding:2mm 1mm; }
+.label-grid { display:flex; flex-direction:column; gap:2mm; padding:2mm 1mm; }
+.label-row { display:grid; grid-template-columns:38mm 38mm; column-gap:1mm; justify-content:center; width:80mm; min-height:26mm; }
 .label {
-    width:38mm; min-height:16mm; margin:0;
+    width:38mm; min-height:25mm; margin:0;
     display:flex; flex-direction:column; align-items:center;
     border:1px dashed #ccc; overflow:hidden; padding:0.8mm;
 }
@@ -38,17 +39,25 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
     .label-grid {
-        display:grid !important;
-        grid-template-columns:38mm 38mm !important;
-        grid-auto-flow:row;
-        column-gap:1mm !important;
-        row-gap:2mm !important;
-        justify-content:center !important;
+        display:block !important;
         width:80mm !important;
         max-width:80mm !important;
-        padding:2mm 1mm !important;
+        padding:0 !important;
     }
-    .label { width:38mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
+    .label-row {
+        display:grid !important;
+        grid-template-columns:38mm 38mm !important;
+        column-gap:1mm !important;
+        justify-content:center !important;
+        width:80mm !important;
+        height:26mm !important;
+        min-height:26mm !important;
+        padding:0 1mm !important;
+        break-after:page;
+        page-break-after:always;
+    }
+    .label-row:last-child { break-after:auto; page-break-after:auto; }
+    .label { width:38mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
     .label { border:none; }
     .config-bar { display:none !important; }
     .selection-form { display:none !important; }
@@ -59,6 +68,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     .config-bar label { margin-right:15px; cursor:pointer; }
     .config-bar .btn-print { margin-left:10px; }
     .label-grid { background:#fff; border-radius:8px; padding:4mm; max-width:180mm; width:auto; }
+    .label-row { background:#fff; border:1px solid #ddd; border-radius:2px; padding:1mm; }
     .label { border:1px solid #ddd; border-radius:2px; }
     .selection-form { max-width: 180mm; margin-bottom: 20px; padding: 15px; background: #fff; border-radius: 8px; border: 1px solid #ddd; }
     .selection-form h4 { margin: 0 0 15px; font-size: 14px; }
@@ -136,6 +146,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     <button class="btn-print" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
     <a href="/admin/productos/<?= $idprodu ?>" class="btn-print" style="text-decoration:none">Volver</a>
 </div>
+<?php $labelIndex = 0; ?>
 <div class="label-grid" id="labelGrid">
 <?php foreach ($variants as $v):
     $variantId = (int)($v['idcodgusto'] ?? 0);
@@ -147,6 +158,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     $variantName = htmlspecialchars((string)($v['nomgusto'] ?? ''));
 ?>
     <?php for ($i = 0; $i < $qty; $i++): ?>
+    <?php if ($labelIndex % 2 === 0): ?><div class="label-row"><?php endif; ?>
     <div class="label">
         <div class="row-produ"><?= htmlspecialchars(mb_substr($productName, 0, 50)) ?></div>
         <div class="row-id">#<?= $idprodu ?><?php if ($variantName): ?> / <span class="name-variant"><?= $variantName ?></span><?php endif; ?></div>
@@ -154,8 +166,11 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         <div class="row-price-ws">May: $<?= $priceGrossWs ?></div>
         <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 28) ?></div>
     </div>
+    <?php $labelIndex++; ?>
+    <?php if ($labelIndex % 2 === 0): ?></div><?php endif; ?>
     <?php endfor; ?>
 <?php endforeach; ?>
+<?php if ($labelIndex % 2 === 1): ?></div><?php endif; ?>
 </div>
 <script>
 function toggleLabels() {
