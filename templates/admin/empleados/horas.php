@@ -71,6 +71,13 @@ $turnosIncluidos = (int)($turnosIncluidos ?? 0);
                                     data-horas="<?= htmlspecialchars((string)$h['horas'], ENT_QUOTES) ?>"
                                     data-concepto="<?= htmlspecialchars((string)($h['concepto'] ?? ''), ENT_QUOTES) ?>"
                                     onclick="editarHoras(this)"><i class="bi bi-pencil"></i></button>
+                                <form method="post" action="/admin/empleados/horas/eliminar" class="d-inline" onsubmit="return confirm('¿Eliminar este registro de horas?')">
+                                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                                    <input type="hidden" name="id" value="<?= (int)$h['id'] ?>" />
+                                    <input type="hidden" name="admin_user_id" value="<?= $vendedorId ?>" />
+                                    <input type="hidden" name="periodo_actual" value="<?= htmlspecialchars($periodo) ?>" />
+                                    <button class="btn btn-sm btn-outline-danger py-0 px-1" type="submit" title="Eliminar horas"><i class="bi bi-trash"></i></button>
+                                </form>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -82,29 +89,36 @@ $turnosIncluidos = (int)($turnosIncluidos ?? 0);
 
         <div class="card shadow-sm mt-3">
             <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
-                <span>Turnos con asistencia marcada (4 horas por turno)</span>
+                <span>Horas automáticas por asistencia</span>
                 <span class="badge bg-info"><?= $turnosIncluidos ?> turno(s) computados · <?= htmlspecialchars((string)$horasTurnos) ?> h</span>
             </div>
             <div class="card-body p-0">
-                <?php if ($horasManuales > 0): ?><div class="small text-muted px-3 py-2">Los turnos de fechas con horas ingresadas manualmente se muestran aquí, pero no se vuelven a sumar.</div><?php endif; ?>
+                <?php if ($horasManuales > 0): ?><div class="small text-muted px-3 py-2">Los turnos de fechas con horas ingresadas manualmente no se suman para evitar duplicarlas.</div><?php endif; ?>
+                <form method="post" action="/admin/empleados/horas/confirmar-turnos">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                    <input type="hidden" name="admin_user_id" value="<?= $vendedorId ?>" />
+                    <input type="hidden" name="periodo" value="<?= htmlspecialchars($periodo) ?>" />
                 <div class="table-responsive">
                 <table class="table table-sm mb-0">
-                    <thead><tr><th>Fecha</th><th>Turno</th><th>Sucursal</th><th class="text-end">Horas</th></tr></thead>
+                    <thead><tr><th>Fecha</th><th>Turno</th><th>Sucursal</th><th class="text-end">Horas</th><th class="text-center">Confirmar</th></tr></thead>
                     <tbody>
                         <?php if (!$turnosPresentes): ?>
-                        <tr><td colspan="4" class="text-muted text-center py-3">No hay turnos marcados como presente en este período.</td></tr>
+                        <tr><td colspan="5" class="text-muted text-center py-3">No hay turnos marcados como presente en este período.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($turnosPresentes as $turno): ?>
                         <tr>
                             <td><?= htmlspecialchars($turno['fecha'] ?? '') ?></td>
                             <td><?= ($turno['turno'] ?? '') === 'manana' ? 'Mañana' : 'Tarde' ?></td>
                             <td><?= htmlspecialchars($turno['sucursal_nombre'] ?? ('Sucursal #' . (int)($turno['sucursal_id'] ?? 0))) ?></td>
-                            <td class="text-end fw-semibold"><?= htmlspecialchars((string)($turno['horas'] ?? 4)) ?> h</td>
+                            <td class="text-end"><input class="form-control form-control-sm text-end ms-auto" style="width:90px" type="number" name="turno_horas[<?= (int)$turno['id'] ?>]" min="0.5" max="24" step="0.5" value="<?= htmlspecialchars((string)($turno['horas'] ?? 4)) ?>" required /></td>
+                            <td class="text-center"><input class="form-check-input" type="checkbox" name="turnos_confirmados[]" value="<?= (int)$turno['id'] ?>" <?= (int)($turno['confirmado'] ?? 1) === 1 ? 'checked' : '' ?> aria-label="Incluir las horas de este turno" /></td>
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
                 </div>
+                    <?php if ($turnosPresentes): ?><div class="p-2 text-end"><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-check2-square"></i> Guardar confirmación y horas</button></div><?php endif; ?>
+                </form>
             </div>
         </div>
     </div>

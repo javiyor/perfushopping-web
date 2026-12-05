@@ -272,6 +272,63 @@ final class EmpleadoController
         Response::redirect('/admin/empleados/horas?vendedor_id=' . $adminUserId . '&periodo=' . substr($fecha, 0, 7));
     }
 
+    public function horasGuardarConfirmacionTurnos(array $params): void
+    {
+        $adminUser = (new AdminAuthService())->requirePermiso('usuarios_admin');
+        Csrf::check($_POST['_csrf'] ?? null);
+        $adminUserId = (int)($_POST['admin_user_id'] ?? 0);
+        $periodo = trim((string)($_POST['periodo'] ?? ''));
+        $back = '/admin/empleados/horas?vendedor_id=' . $adminUserId . '&periodo=' . urlencode($periodo);
+        if ($adminUserId <= 0 || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Vendedor o período inválido.'];
+            Response::redirect('/admin/empleados/horas');
+        }
+
+        $hours = [];
+        foreach ((array)($_POST['turno_horas'] ?? []) as $id => $value) {
+            $id = (int)$id;
+            $raw = str_replace(',', '.', trim((string)$value));
+            if ($id <= 0 || $raw === '' || !is_numeric($raw) || (float)$raw < 0.5 || (float)$raw > 24) {
+                $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Las horas de cada turno deben estar entre 0,5 y 24.'];
+                Response::redirect($back);
+            }
+            $hours[$id] = (float)$raw;
+        }
+
+        try {
+            (new EmpleadoRepo())->guardarConfirmacionTurnos(
+                $adminUserId,
+                $periodo,
+                array_map('intval', (array)($_POST['turnos_confirmados'] ?? [])),
+                $hours
+            );
+            $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Confirmación y horas automáticas guardadas.'];
+        } catch (\Throwable $e) {
+            error_log('EmpleadoController::horasGuardarConfirmacionTurnos: ' . $e->getMessage());
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'No se pudieron guardar las horas automáticas.'];
+        }
+        Response::redirect($back);
+    }
+
+    public function horasDelete(array $params): void
+    {
+        $auth = new AdminAuthService();
+        $auth->requirePermiso('usuarios_admin');
+        Csrf::check($_POST['_csrf'] ?? null);
+        $id = (int)($_POST['id'] ?? 0);
+        $adminUserId = (int)($_POST['admin_user_id'] ?? 0);
+        $periodo = trim((string)($_POST['periodo_actual'] ?? ''));
+        $back = '/admin/empleados/horas?vendedor_id=' . $adminUserId
+            . (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo) ? '&periodo=' . urlencode($periodo) : '');
+        if ($id <= 0 || $adminUserId <= 0) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Registro de horas inválido.'];
+            Response::redirect($back);
+        }
+        $ok = (new EmpleadoRepo())->eliminarHoras($id, $adminUserId);
+        $_SESSION['admin_flash'] = ['type' => $ok ? 'ok' : 'warning', 'text' => $ok ? 'Registro de horas eliminado.' : 'No se encontró el registro de horas.'];
+        Response::redirect($back);
+    }
+
     public function liquidar(array $params): void
     {
         $auth = new AdminAuthService();

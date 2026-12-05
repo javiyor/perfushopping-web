@@ -130,12 +130,17 @@ final class EmpleadoRepo
             turno VARCHAR(10) NOT NULL,
             fecha DATE NOT NULL,
             horas DECIMAL(5,2) NOT NULL DEFAULT 4.00,
+            confirmado TINYINT(1) NOT NULL DEFAULT 1,
             created_by INT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL,
             UNIQUE KEY uq_empleado_asistencia_turno (admin_user_id, fecha, turno),
             KEY idx_empleado_asistencia_fecha (fecha),
             KEY idx_empleado_asistencia_user (admin_user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $columns = array_column(Db::pdo()->query('SHOW COLUMNS FROM empleado_asistencia_turnos')->fetchAll(), 'Field');
+        if (!in_array('confirmado', $columns, true)) {
+            Db::pdo()->exec('ALTER TABLE empleado_asistencia_turnos ADD COLUMN confirmado TINYINT(1) NOT NULL DEFAULT 1 AFTER horas');
+        }
         self::$asistenciaTableReady = true;
     }
 
@@ -195,6 +200,7 @@ final class EmpleadoRepo
         $horasTurnos = 0.0;
         $turnosIncluidos = 0;
         foreach ($this->turnosPresentesMes($adminUserId, $periodo) as $turno) {
+            if ((int)($turno['confirmado'] ?? 1) !== 1) continue;
             $fecha = (string)($turno['fecha'] ?? '');
             if ($fecha === '' || isset($horasManualesPorFecha[$fecha])) continue;
             $horasTurnos += (float)($turno['horas'] ?? 4);
@@ -530,6 +536,48 @@ final class EmpleadoRepo
         $check = Db::pdo()->prepare('SELECT COUNT(*) FROM empleado_horas WHERE id = :id AND admin_user_id = :uid');
         $check->execute([':id' => $id, ':uid' => $adminUserId]);
         return (int)$check->fetchColumn() > 0;
+    }
+
+    /** Guarda confirmaciones y horas editadas para los turnos presentes de un mes. */
+    public function guardarConfirmacionTurnos(int $adminUserId, string $periodo, array $turnosConfirmados, array $horasPorTurno): void
+    {
+        $this->ensureAsistenciaTable();
+        $inicio = $periodo . '-01';
+        $fin = (new \DateTimeImmutable($inicio))->modify('+1 month')->format('Y-m-d');
+        $ids = array_values(array_unique(array_filter(array_map('intval', $turnosConfirmados), static fn(int $id): bool => $id > 0)));
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('UPDATE empleado_asistencia_turnos SET confirmado = 0
+                WHERE admin_user_id = :uid AND fecha >= :desde AND fecha < :hasta')
+                ->execute([':uid' => $adminUserId, ':desde' => $inicio, ':hasta' => $fin]);
+
+            $actualizarHoras = $pdo->prepare('UPDATE empleado_asistencia_turnos
+                SET horas = :horas WHERE id = :id AND admin_user_id = :uid AND fecha >= :desde AND fecha < :hasta');
+            foreach ($horasPorTurno as $id => $horas) {
+                $id = (int)$id;
+                $horas = (float)$horas;
+                if ($id <= 0 || $horas < 0.5 || $horas > 24) continue;
+                $actualizarHoras->execute([':horas' => $horas, ':id' => $id, ':uid' => $adminUserId, ':desde' => $inicio, ':hasta' => $fin]);
+            }
+
+            if ($ids) {
+                $marks = implode(',', array_fill(0, count($ids), '?'));
+                $sql = "UPDATE empleado_asistencia_turnos SET confirmado = 1 WHERE admin_user_id = ? AND fecha >= ? AND fecha < ? AND id IN ({$marks})";
+                $pdo->prepare($sql)->execute(array_merge([$adminUserId, $inicio, $fin], $ids));
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public function eliminarHoras(int $id, int $adminUserId): bool
+    {
+        $st = Db::pdo()->prepare('DELETE FROM empleado_horas WHERE id = :id AND admin_user_id = :uid LIMIT 1');
+        $st->execute([':id' => $id, ':uid' => $adminUserId]);
+        return $st->rowCount() > 0;
     }
 
     public function ventasDelMes(int $vendedorId, string $periodo): array
