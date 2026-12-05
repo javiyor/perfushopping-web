@@ -34,6 +34,7 @@ $list = $list ?? [];
                     <th>Código</th>
                     <th>Razón social</th>
                     <th>CUIT</th>
+                    <th>Transferencias</th>
                     <th>Teléfono</th>
                     <th>Email</th>
                     <th>Localidad</th>
@@ -44,7 +45,7 @@ $list = $list ?? [];
             </thead>
             <tbody>
                 <?php if (!$list): ?>
-                    <tr><td colspan="10" class="text-muted text-center">Sin proveedores.</td></tr>
+                    <tr><td colspan="11" class="text-muted text-center">Sin proveedores.</td></tr>
                 <?php else: ?>
                     <?php foreach ($list as $p): ?>
                         <tr class="<?= empty($p['activo']) ? 'table-light text-muted' : '' ?>">
@@ -52,6 +53,11 @@ $list = $list ?? [];
                             <td><code><?= htmlspecialchars((string)($p['codprove'] ?? '')) ?></code></td>
                             <td><strong><?= htmlspecialchars((string)($p['razon'] ?? '')) ?></strong></td>
                             <td><?= htmlspecialchars((string)($p['cuit'] ?? '-')) ?></td>
+                            <td class="small">
+                                <?php if (!empty($p['cbu'])): ?><div>CBU: <code><?= htmlspecialchars((string)$p['cbu']) ?></code></div><?php endif; ?>
+                                <?php if (!empty($p['alias_transferencia'])): ?><div>Alias: <code><?= htmlspecialchars((string)$p['alias_transferencia']) ?></code></div><?php endif; ?>
+                                <?php if (empty($p['cbu']) && empty($p['alias_transferencia'])): ?><span class="text-muted">—</span><?php endif; ?>
+                            </td>
                             <td><?= htmlspecialchars((string)($p['tele'] ?? '-')) ?></td>
                             <td><?= htmlspecialchars((string)($p['mail'] ?? '-')) ?></td>
                             <td><?= htmlspecialchars((string)($p['Localidad'] ?? '-')) ?></td>
@@ -107,6 +113,14 @@ $list = $list ?? [];
                             <input class="form-control" name="cuit" id="provCuit" />
                         </div>
                         <div class="col-md-6">
+                            <label class="form-label">CBU / CVU</label>
+                            <input class="form-control" name="cbu" id="provCbu" type="text" inputmode="numeric" maxlength="22" placeholder="22 dígitos" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Alias de transferencia</label>
+                            <input class="form-control" name="alias_transferencia" id="provAliasTransferencia" maxlength="100" placeholder="alias.banco.proveedor" />
+                        </div>
+                        <div class="col-md-6">
                             <label class="form-label">Teléfono</label>
                             <input class="form-control" name="tele" id="provTele" />
                         </div>
@@ -125,6 +139,10 @@ $list = $list ?? [];
                         <div class="col-md-6">
                             <label class="form-label">Cód. Postal</label>
                             <input class="form-control" name="codpost" id="provCodpost" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Observaciones <span class="text-muted">(otros datos)</span></label>
+                            <textarea class="form-control" name="observaciones" id="provObservaciones" rows="3" maxlength="4000" placeholder="Datos bancarios adicionales, horarios, condiciones…"></textarea>
                         </div>
                     </div>
                     <div class="form-check mt-3">
@@ -145,7 +163,7 @@ $list = $list ?? [];
 function resetProvForm() {
     document.getElementById('provModalTitle').textContent = 'Nuevo proveedor';
     document.getElementById('provId').value = '0';
-    ['provCodigo','provRazon','provCuit','provTele','provMail','provLocalidad','provDirec','provCodpost'].forEach(id => document.getElementById(id).value = '');
+    ['provCodigo','provRazon','provCuit','provCbu','provAliasTransferencia','provTele','provMail','provLocalidad','provDirec','provCodpost','provObservaciones'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('provActivo').checked = true;
 }
 function editProv(p) {
@@ -154,6 +172,9 @@ function editProv(p) {
     document.getElementById('provCodigo').value = p.codprove || '';
     document.getElementById('provRazon').value = p.razon || '';
     document.getElementById('provCuit').value = p.cuit || '';
+    document.getElementById('provCbu').value = p.cbu || '';
+    document.getElementById('provAliasTransferencia').value = p.alias_transferencia || '';
+    document.getElementById('provObservaciones').value = p.observaciones || '';
     document.getElementById('provTele').value = p.tele || '';
     document.getElementById('provMail').value = p.mail || '';
     document.getElementById('provLocalidad').value = p.Localidad || '';

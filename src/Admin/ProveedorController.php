@@ -45,10 +45,19 @@ final class ProveedorController
         $codpost = trim((string)($_POST['codpost'] ?? ''));
         $mail = trim((string)($_POST['mail'] ?? ''));
         $localidad = trim((string)($_POST['localidad'] ?? ''));
+        $cbuRaw = trim((string)($_POST['cbu'] ?? ''));
+        $cbuValue = preg_replace('/[\s-]+/', '', $cbuRaw);
+        $cbu = is_string($cbuValue) ? $cbuValue : '';
+        $aliasTransferencia = trim((string)($_POST['alias_transferencia'] ?? ''));
+        $observaciones = mb_substr(trim((string)($_POST['observaciones'] ?? '')), 0, 4000);
         $activo = isset($_POST['activo']) ? 1 : 0;
 
         if ($razon === '') {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'La razón social es obligatoria.'];
+            Response::redirect('/admin/proveedores');
+        }
+        if ($cbu !== '' && !preg_match('/^\d{22}$/', $cbu)) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'El CBU/CVU debe tener 22 dígitos.'];
             Response::redirect('/admin/proveedores');
         }
 
@@ -62,10 +71,10 @@ final class ProveedorController
                     Response::redirect('/admin/proveedores');
                 }
             }
-            $repo->update($id, $codprove, $razon, $cuit, $direc, $tele, $codpost, $mail, $localidad, $activo);
+            $repo->update($id, $codprove, $razon, $cuit, $direc, $tele, $codpost, $mail, $localidad, $activo, $cbu, $aliasTransferencia, $observaciones);
             $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Proveedor actualizado.'];
         } else {
-            $newId = $repo->create($razon, $cuit, $direc, $tele, $codpost, $mail, $localidad);
+            $newId = $repo->create($razon, $cuit, $direc, $tele, $codpost, $mail, $localidad, $cbu, $aliasTransferencia, $observaciones);
             $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Proveedor creado con ID ' . $newId . '.'];
         }
 
