@@ -26,7 +26,7 @@ $impresoraEtiquetas = $impresoraEtiquetas ?? null;
 body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .config-bar { display:none; }
 .label-grid { display:flex; flex-direction:column; gap:2mm; padding:2mm 1mm; }
-.label-row { display:grid; grid-template-columns:38mm 38mm; column-gap:2mm; justify-content:center; width:80mm; min-height:26mm; }
+.label-row { display:grid; grid-template-columns:38mm 36mm; column-gap:4mm; justify-content:center; width:80mm; min-height:26mm; }
 .label {
     width:38mm; min-height:25mm; margin:0;
     display:flex; flex-direction:column; align-items:center;
@@ -37,6 +37,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .label .row-price { flex:0 0 auto; font-size:12px; font-weight:bold; margin:1px 0; }
 .label .row-price-ws { flex:0 0 auto; font-size:8px; color:#666; }
 .label .barcode-wrap { flex:0 0 auto; width:100%; margin-top:1px; line-height:0; }
+.label-right { width:36mm; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
     .label-grid {
@@ -47,8 +48,8 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     }
     .label-row {
         display:grid !important;
-        grid-template-columns:38mm 38mm !important;
-        column-gap:2mm !important;
+        grid-template-columns:38mm 36mm !important;
+        column-gap:4mm !important;
         justify-content:center !important;
         width:80mm !important;
         height:26mm !important;
@@ -59,6 +60,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     }
     .label-row:last-child { break-after:auto; page-break-after:auto; }
     .label { width:38mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
+    .label-right { width:36mm !important; }
     .label { border:none; }
     .config-bar { display:none !important; }
     .selection-form { display:none !important; }
@@ -169,7 +171,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 ?>
     <?php for ($i = 0; $i < $qty; $i++): ?>
     <?php if ($labelIndex % 2 === 0): ?><div class="label-row"><?php endif; ?>
-    <div class="label">
+    <div class="label<?= $labelIndex % 2 === 1 ? ' label-right' : '' ?>">
         <div class="row-produ"><?= htmlspecialchars(mb_substr($productName, 0, 50)) ?></div>
         <div class="row-id">#<?= $idprodu ?><?php if ($variantName): ?> / <span class="name-variant"><?= $variantName ?></span><?php endif; ?></div>
         <div class="row-price">$<?= $priceGross ?></div>
