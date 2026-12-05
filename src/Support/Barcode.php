@@ -23,64 +23,53 @@ final class Barcode
             $ean = str_pad($ean, 13, '0');
         }
 
-        $patterns = [
-            '0' => ['LLLRRR', '0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'],
-            '1' => ['LLRLRR', '0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'],
+        $left = [
+            '0' => '0001101', '1' => '0011001', '2' => '0010011', '3' => '0111101', '4' => '0100011',
+            '5' => '0110001', '6' => '0101111', '7' => '0111011', '8' => '0110111', '9' => '0001011',
         ];
+        $leftG = [
+            '0' => '0100111', '1' => '0110011', '2' => '0011011', '3' => '0100001', '4' => '0011101',
+            '5' => '0111001', '6' => '0000101', '7' => '0010001', '8' => '0001001', '9' => '0010111',
+        ];
+        $right = [
+            '0' => '1110010', '1' => '1100110', '2' => '1101100', '3' => '1000010', '4' => '1011100',
+            '5' => '1001110', '6' => '1010000', '7' => '1000100', '8' => '1001000', '9' => '1110100',
+        ];
+        $parity = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
 
-        $bars = [];
-        $bars[] = ['w' => 1, 'c' => '#000']; // start guard
-        $bars[] = ['w' => 1, 'c' => '#fff'];
-        $bars[] = ['w' => 1, 'c' => '#000'];
-
-        for ($i = 0; $i < 6; $i++) {
-            $d = (int)$ean[$i + 1];
-            $code = $patterns[0][$d + 1];
-            for ($j = 0; $j < 7; $j++) {
-                $bars[] = ['w' => 1, 'c' => $code[$j] === '1' ? '#000' : '#fff'];
-            }
+        // EAN-13: la primera cifra determina la paridad de las seis cifras izquierdas.
+        $bits = '101';
+        $leftParity = $parity[(int)$ean[0]];
+        for ($i = 1; $i <= 6; $i++) {
+            $digit = $ean[$i];
+            $bits .= $leftParity[$i - 1] === 'L' ? $left[$digit] : $leftG[$digit];
         }
-
-        $bars[] = ['w' => 1, 'c' => '#fff']; // middle guard
-        $bars[] = ['w' => 1, 'c' => '#000'];
-        $bars[] = ['w' => 1, 'c' => '#fff'];
-        $bars[] = ['w' => 1, 'c' => '#000'];
-        $bars[] = ['w' => 1, 'c' => '#fff'];
-
-        for ($i = 7; $i < 13; $i++) {
-            $d = (int)$ean[$i];
-            $code = $patterns[0][$d + 1];
-            for ($j = 0; $j < 7; $j++) {
-                $bars[] = ['w' => 1, 'c' => $code[$j] === '1' ? '#000' : '#fff'];
-            }
+        $bits .= '01010';
+        for ($i = 7; $i <= 12; $i++) {
+            $bits .= $right[$ean[$i]];
         }
+        $bits .= '101';
 
-        $bars[] = ['w' => 1, 'c' => '#000']; // end guard
-        $bars[] = ['w' => 1, 'c' => '#fff'];
-        $bars[] = ['w' => 1, 'c' => '#000'];
-
-        $totalWidth = 0;
-        foreach ($bars as $b) $totalWidth += $b['w'];
         $scale = 2;
-        $svgWidth = $totalWidth * $scale;
-
-        $x = 0;
+        $quietZoneModules = 11;
+        $barsOffset = $quietZoneModules * $scale;
+        $svgWidth = (strlen($bits) + $quietZoneModules * 2) * $scale;
         $rects = '';
-        foreach ($bars as $b) {
-            if ($b['c'] === '#000') {
-                $rects .= '<rect x="' . $x * $scale . '" y="0" width="' . ($b['w'] * $scale) . '" height="' . $barHeight . '" fill="#000"/>';
+        for ($i = 0, $length = strlen($bits); $i < $length; $i++) {
+            if ($bits[$i] === '1') {
+                $rects .= '<rect x="' . ($barsOffset + $i * $scale) . '" y="0" width="' . $scale . '" height="' . $barHeight . '"/>';
             }
-            $x += $b['w'];
         }
 
         $textY = $barHeight + 12;
         $totalSvgHeight = $barHeight + 16;
-
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $svgWidth . ' ' . $totalSvgHeight . '" style="width:100%;max-width:' . $svgWidth . 'px;height:auto">
-            ' . $rects . '
-            <text x="7" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . $ean[0] . '</text>
-            <text x="' . (7 * $scale + 5) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . substr($ean, 1, 6) . '</text>
-            <text x="' . (43 * $scale + 5) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . substr($ean, 7) . '</text>
+        $textX = $barsOffset;
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $svgWidth . ' ' . $totalSvgHeight . '" style="display:block;width:100%;max-width:' . $svgWidth . 'px;height:auto" shape-rendering="crispEdges" aria-label="Código EAN-13 ' . $ean . '">
+            <rect x="0" y="0" width="' . $svgWidth . '" height="' . $totalSvgHeight . '" fill="#fff"/>
+            <g fill="#000">' . $rects . '</g>
+            <text x="8" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . $ean[0] . '</text>
+            <text x="' . ($textX + 30) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . substr($ean, 1, 6) . '</text>
+            <text x="' . ($textX + 124) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . substr($ean, 7, 6) . '</text>
         </svg>';
     }
 }

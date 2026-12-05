@@ -35,7 +35,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .label .row-id { font-size:6px; color:#555; text-align:center; margin:1px 0; }
 .label .row-price { font-size:10px; font-weight:bold; margin:1px 0; }
 .label .row-price-ws { font-size:6px; color:#666; }
-.label .barcode-wrap { margin-top:1px; line-height:0; }
+.label .barcode-wrap { width:100%; margin-top:1px; line-height:0; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
     .label-grid {
@@ -164,7 +164,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         <div class="row-id">#<?= $idprodu ?><?php if ($variantName): ?> / <span class="name-variant"><?= $variantName ?></span><?php endif; ?></div>
         <div class="row-price">$<?= $priceGross ?></div>
         <div class="row-price-ws">May: $<?= $priceGrossWs ?></div>
-        <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 28) ?></div>
+        <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 72) ?></div>
     </div>
     <?php $labelIndex++; ?>
     <?php if ($labelIndex % 2 === 0): ?></div><?php endif; ?>
