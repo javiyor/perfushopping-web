@@ -61,15 +61,18 @@ final class Barcode
             }
         }
 
-        $textY = $barHeight + 12;
-        $totalSvgHeight = $barHeight + 16;
-        $textX = $barsOffset;
+        $humanReadableFontSize = 14;
+        $humanReadableSixDigitsWidth = 6 * $humanReadableFontSize * 0.6;
+        $leftDigitsX = $barsOffset + 3 * $scale + ((42 * $scale - $humanReadableSixDigitsWidth) / 2);
+        $rightDigitsX = $barsOffset + 50 * $scale + ((42 * $scale - $humanReadableSixDigitsWidth) / 2);
+        $textY = $barHeight + 16;
+        $totalSvgHeight = $barHeight + 22;
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $svgWidth . ' ' . $totalSvgHeight . '" style="display:block;width:100%;max-width:' . $svgWidth . 'px;height:auto" shape-rendering="crispEdges" aria-label="Código EAN-13 ' . $ean . '">
             <rect x="0" y="0" width="' . $svgWidth . '" height="' . $totalSvgHeight . '" fill="#fff"/>
             <g fill="#000">' . $rects . '</g>
-            <text x="8" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . $ean[0] . '</text>
-            <text x="' . ($textX + 30) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . substr($ean, 1, 6) . '</text>
-            <text x="' . ($textX + 124) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="10" fill="#000">' . substr($ean, 7, 6) . '</text>
+            <text x="' . (($quietZoneModules * $scale - $humanReadableFontSize * 0.6) / 2) . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="' . $humanReadableFontSize . '" fill="#000">' . $ean[0] . '</text>
+            <text x="' . $leftDigitsX . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="' . $humanReadableFontSize . '" fill="#000">' . substr($ean, 1, 6) . '</text>
+            <text x="' . $rightDigitsX . '" y="' . ($textY - 2) . '" font-family="monospace" font-size="' . $humanReadableFontSize . '" fill="#000">' . substr($ean, 7, 6) . '</text>
         </svg>';
     }
 }

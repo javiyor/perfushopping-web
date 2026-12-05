@@ -4,6 +4,7 @@ use Perfushopping\Web\Support\Barcode;
 $product = $product ?? [];
 $variants = $variants ?? [];
 $showPrice = $showPrice ?? true;
+$showWholesale = $showWholesale ?? false;
 $showDesc = $showDesc ?? true;
 $showVariant = $showVariant ?? true;
 $quantities = $quantities ?? [];
@@ -25,17 +26,17 @@ $impresoraEtiquetas = $impresoraEtiquetas ?? null;
 body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .config-bar { display:none; }
 .label-grid { display:flex; flex-direction:column; gap:2mm; padding:2mm 1mm; }
-.label-row { display:grid; grid-template-columns:29mm 29mm; column-gap:20mm; justify-content:center; width:80mm; min-height:26mm; }
+.label-row { display:grid; grid-template-columns:38mm 38mm; column-gap:2mm; justify-content:center; width:80mm; min-height:26mm; }
 .label {
-    width:29mm; min-height:25mm; margin:0;
+    width:38mm; min-height:25mm; margin:0;
     display:flex; flex-direction:column; align-items:center;
     border:1px dashed #ccc; overflow:hidden; padding:0.8mm;
 }
-.label .row-produ { font-size:8px; font-weight:bold; text-align:center; line-height:1.15; max-height:5.5mm; overflow:hidden; word-break:break-all; width:100%; }
-.label .row-id { font-size:8px; color:#555; text-align:center; margin:1px 0; }
-.label .row-price { font-size:12px; font-weight:bold; margin:1px 0; }
-.label .row-price-ws { font-size:8px; color:#666; }
-.label .barcode-wrap { width:100%; margin-top:1px; line-height:0; }
+.label .row-produ { flex:0 0 4.6mm; height:4.6mm; font-size:8px; font-weight:bold; text-align:center; line-height:1.05; overflow:hidden; word-break:break-all; width:100%; }
+.label .row-id { flex:0 0 auto; width:100%; font-size:8px; color:#555; text-align:center; margin:1px 0; white-space:nowrap; overflow:hidden; }
+.label .row-price { flex:0 0 auto; font-size:12px; font-weight:bold; margin:1px 0; }
+.label .row-price-ws { flex:0 0 auto; font-size:8px; color:#666; }
+.label .barcode-wrap { flex:0 0 auto; width:100%; margin-top:1px; line-height:0; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
     .label-grid {
@@ -46,8 +47,8 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     }
     .label-row {
         display:grid !important;
-        grid-template-columns:29mm 29mm !important;
-        column-gap:20mm !important;
+        grid-template-columns:38mm 38mm !important;
+        column-gap:2mm !important;
         justify-content:center !important;
         width:80mm !important;
         height:26mm !important;
@@ -57,7 +58,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         page-break-after:always;
     }
     .label-row:last-child { break-after:auto; page-break-after:auto; }
-    .label { width:29mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
+    .label { width:38mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
     .label { border:none; }
     .config-bar { display:none !important; }
     .selection-form { display:none !important; }
@@ -132,6 +133,12 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
                     <option value="3">270°</option>
                 </select>
             </label>
+            <?php if ((float)($product['precio1'] ?? 0) > 0): ?>
+                <label class="form-check mb-0" style="font-size:13px">
+                    <input class="form-check-input" type="checkbox" name="precio_mayorista" value="1" <?= $showWholesale ? 'checked' : '' ?> />
+                    <span class="form-check-label">Agregar precio por mayor</span>
+                </label>
+            <?php endif; ?>
             <button type="submit" class="btn btn-accent btn-print"><i class="bi bi-print"></i> Generar e imprimir etiquetas</button>
             <button type="submit" formaction="/admin/productos/etiquetas/epl/<?= $idprodu ?>" class="btn btn-outline-secondary btn-print"><i class="bi bi-file-earmark-arrow-down"></i> Descargar EPL (Honeywell PC42t)</button>
         </div>
@@ -140,7 +147,10 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 <?php else: ?>
 <!-- Etiquetas para imprimir -->
 <div class="config-bar" id="configBar">
-    <label><input type="checkbox" id="chkPrice" <?= $showPrice ? 'checked' : '' ?> onchange="toggleLabels()"> Precio</label>
+    <label><input type="checkbox" id="chkPrice" <?= $showPrice ? 'checked' : '' ?> onchange="toggleLabels()"> Precio público</label>
+    <?php if ((float)($product['precio1'] ?? 0) > 0): ?>
+        <label><input type="checkbox" id="chkWholesale" <?= $showWholesale ? 'checked' : '' ?> onchange="toggleLabels()"> Precio por mayor</label>
+    <?php endif; ?>
     <label><input type="checkbox" id="chkDesc" <?= $showDesc ? 'checked' : '' ?> onchange="toggleLabels()"> Descripci&oacute;n</label>
     <label><input type="checkbox" id="chkVariant" <?= $showVariant ? 'checked' : '' ?> onchange="toggleLabels()"> Variedad</label>
     <button class="btn-print" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
@@ -163,8 +173,8 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         <div class="row-produ"><?= htmlspecialchars(mb_substr($productName, 0, 50)) ?></div>
         <div class="row-id">#<?= $idprodu ?><?php if ($variantName): ?> / <span class="name-variant"><?= $variantName ?></span><?php endif; ?></div>
         <div class="row-price">$<?= $priceGross ?></div>
-        <div class="row-price-ws">May: $<?= $priceGrossWs ?></div>
-        <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 72) ?></div>
+        <div class="row-price-ws" style="<?= $showWholesale ? '' : 'display:none' ?>">May: $<?= $priceGrossWs ?></div>
+        <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 40) ?></div>
     </div>
     <?php $labelIndex++; ?>
     <?php if ($labelIndex % 2 === 0): ?></div><?php endif; ?>
@@ -175,11 +185,13 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 <script>
 function toggleLabels() {
     const showPrice = document.getElementById('chkPrice').checked;
+    const wholesaleToggle = document.getElementById('chkWholesale');
+    const showWholesale = wholesaleToggle ? wholesaleToggle.checked : false;
     const showDesc = document.getElementById('chkDesc').checked;
     const showVar = document.getElementById('chkVariant').checked;
     document.querySelectorAll('#labelGrid .label').forEach(function(el) {
         el.querySelector('.row-price').style.display = showPrice ? '' : 'none';
-        el.querySelector('.row-price-ws').style.display = showPrice ? '' : 'none';
+        el.querySelector('.row-price-ws').style.display = showWholesale ? '' : 'none';
         const varEl = el.querySelector('.name-variant');
         if (varEl) varEl.style.display = showVar ? '' : 'none';
         const idEl = el.querySelector('.row-id');

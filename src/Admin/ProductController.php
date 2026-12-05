@@ -776,6 +776,9 @@ public function saveVariantLogistics(array $params): void
         // Si es POST, usar selección del usuario
         $selectedVariants = [];
         $quantities = [];
+        $showWholesale = ($_SERVER['REQUEST_METHOD'] === 'POST')
+            ? isset($_POST['precio_mayorista'])
+            : (($_GET['mayorista'] ?? '0') === '1');
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $selectedVariants = $_POST['variants'] ?? [];
             $quantities = $_POST['qty'] ?? [];
@@ -797,6 +800,7 @@ public function saveVariantLogistics(array $params): void
             'showPrice' => ($_GET['precio'] ?? '1') === '1',
             'showDesc' => ($_GET['desc'] ?? '1') === '1',
             'showVariant' => ($_GET['variedad'] ?? '1') === '1',
+            'showWholesale' => $showWholesale,
             'quantities' => $quantities,
             'selectedVariants' => $selectedVariants,
             'impresoraEtiquetas' => $impresoraEtiquetas,
@@ -821,6 +825,7 @@ public function saveVariantLogistics(array $params): void
 
         $selectedVariants = array_map('intval', (array)($_POST['variants'] ?? []));
         $quantities = (array)($_POST['qty'] ?? []);
+        $showWholesale = isset($_POST['precio_mayorista']);
         $dpi = ((int)($_POST['dpi'] ?? 203)) === 300 ? 300 : 203;
         $rot = (int)($_POST['rot'] ?? 0);
         if (!in_array($rot, [0, 1, 2, 3], true)) {
@@ -835,7 +840,7 @@ public function saveVariantLogistics(array $params): void
             Response::redirect('/admin/productos/etiquetas/' . $id);
         }
 
-        $epl = $this->buildEpl($product, $variants, $quantities, $dpi, $rot);
+        $epl = $this->buildEpl($product, $variants, $quantities, $dpi, $rot, $showWholesale);
         header('Content-Type: text/plain; charset=us-ascii');
         header('Content-Disposition: attachment; filename="etiquetas-' . $id . '.epl"');
         header('Content-Length: ' . strlen($epl));
@@ -843,7 +848,7 @@ public function saveVariantLogistics(array $params): void
         exit;
     }
 
-    private function buildEpl(array $product, array $variants, array $quantities, int $dpi, int $rot = 0): string
+    private function buildEpl(array $product, array $variants, array $quantities, int $dpi, int $rot = 0, bool $showWholesale = false): string
     {
         $dpm = $dpi / 25.4;
         $labelW = (int)round(38 * $dpm);
@@ -900,8 +905,10 @@ public function saveVariantLogistics(array $params): void
                 $y += $lhSmall + 3;
                 $out .= 'A' . $x . ',' . $y . ',' . $rot . ',' . $fontBig . ',1,1,N,"' . $price . "\"\n";
                 $y += $lhBig + 2;
-                $out .= 'A' . $x . ',' . $y . ',' . $rot . ',' . $fontSmall . ',1,1,N,"' . $priceWs . "\"\n";
-                $y += $lhSmall + 3;
+                if ($showWholesale) {
+                    $out .= 'A' . $x . ',' . $y . ',' . $rot . ',' . $fontSmall . ',1,1,N,"' . $priceWs . "\"\n";
+                    $y += $lhSmall + 3;
+                }
                 $barH = max((int)round(8 * $dpm), $labelH - $y - 4);
                 // EPL barcode syntax: B x,y,rotation,type,narrow,wide,height,HRI,data.
                 // Type 3 is EAN-13; pass the first 12 digits so the printer adds its check digit.
