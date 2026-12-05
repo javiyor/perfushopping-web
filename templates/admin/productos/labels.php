@@ -25,9 +25,9 @@ $impresoraEtiquetas = $impresoraEtiquetas ?? null;
 body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .config-bar { display:none; }
 .label-grid { display:flex; flex-direction:column; gap:2mm; padding:2mm 1mm; }
-.label-row { display:grid; grid-template-columns:38mm 38mm; column-gap:1mm; justify-content:center; width:80mm; min-height:26mm; }
+.label-row { display:grid; grid-template-columns:34mm 34mm; column-gap:10mm; justify-content:center; width:80mm; min-height:26mm; }
 .label {
-    width:38mm; min-height:25mm; margin:0;
+    width:34mm; min-height:25mm; margin:0;
     display:flex; flex-direction:column; align-items:center;
     border:1px dashed #ccc; overflow:hidden; padding:0.8mm;
 }
@@ -46,8 +46,8 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     }
     .label-row {
         display:grid !important;
-        grid-template-columns:38mm 38mm !important;
-        column-gap:1mm !important;
+        grid-template-columns:34mm 34mm !important;
+        column-gap:10mm !important;
         justify-content:center !important;
         width:80mm !important;
         height:26mm !important;
@@ -57,7 +57,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         page-break-after:always;
     }
     .label-row:last-child { break-after:auto; page-break-after:auto; }
-    .label { width:38mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
+    .label { width:34mm !important; height:25mm !important; min-height:25mm !important; margin:0 !important; break-inside:avoid; page-break-inside:avoid; transform:none !important; }
     .label { border:none; }
     .config-bar { display:none !important; }
     .selection-form { display:none !important; }
