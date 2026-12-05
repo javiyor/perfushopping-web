@@ -11,6 +11,7 @@ $estado = (string)($estado ?? '');
 
 $montoInicial = (int)($montoInicial ?? 0);
 $ventasEfectivo = (int)($ventasEfectivo ?? 0);
+$recibosEfectivo = (int)($recibosEfectivo ?? 0);
 $vouchersPorForma = $vouchersPorForma ?? ['efectivo' => 0, 'transferencia' => 0, 'tarjeta' => 0];
 $totalIngresos = (int)($totalIngresos ?? 0);
 $totalEgresos = (int)($totalEgresos ?? 0);
@@ -74,6 +75,11 @@ $proximaApertura = (int)($proximaApertura ?? 0);
         <span class="value">$<?= Format::moneyRoundedFromCents((int)$vouchersPorForma['efectivo']) ?></span>
     </div>
     <?php endif; ?>
+
+    <div class="section">
+        <span class="label">Recibos en efectivo</span>
+        <span class="value">$<?= Format::moneyRoundedFromCents($recibosEfectivo) ?></span>
+    </div>
 
     <div class="section">
         <span class="label">Ingresos ef. (movim.)</span>

@@ -2,6 +2,7 @@
 use Perfushopping\Web\Support\Format;
 $apertura = $apertura ?? null;
 $ventasEfectivo = (int)($ventasEfectivo ?? 0);
+$recibosEfectivo = (int)($recibosEfectivo ?? 0);
 $ventasTransferencia = (int)($ventasTransferencia ?? 0);
 $ventasTarjeta = (int)($ventasTarjeta ?? 0);
 $vouchersPorForma = $vouchersPorForma ?? ['efectivo' => 0, 'transferencia' => 0, 'tarjeta' => 0];
@@ -39,6 +40,8 @@ $esperadoEfectivo = (int)($esperadoEfectivo ?? 0);
                     <?php if ((int)($vouchersPorForma['tarjeta'] ?? 0) > 0): ?><dt class="col-sm-6 ps-4 text-muted">De ese total, vouchers</dt><dd class="col-sm-6 text-end text-muted"><?= Format::moneyFromCents((int)$vouchersPorForma['tarjeta']) ?></dd><?php endif; ?>
                     <dt class="col-sm-6">Cobrado (recibos)</dt>
                     <dd class="col-sm-6 text-end text-primary"><?= Format::moneyFromCents($totalRecibos) ?></dd>
+                    <dt class="col-sm-6 ps-4 text-muted">De recibos, efectivo (incluido en el esperado)</dt>
+                    <dd class="col-sm-6 text-end text-success"><?= Format::moneyFromCents($recibosEfectivo) ?></dd>
                     <dt class="col-sm-6">Mov. ingresos extra</dt>
                     <dd class="col-sm-6 text-end text-success">+ <?= Format::moneyFromCents((int)$totalesMov['total_ingresos']) ?></dd>
                     <dt class="col-sm-6">Mov. egresos extra</dt>

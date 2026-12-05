@@ -47,6 +47,7 @@ $sucursalId = $auth->getSucursalId();
         $movimientos = [];
         $totalesMov = ['total_ingresos' => 0, 'total_egresos' => 0];
         $ventasEfectivo = 0;
+        $recibosEfectivo = 0;
         $ventasTransferencia = 0;
         $ventasTarjeta = 0;
         $totalRecibos = 0;
@@ -63,6 +64,7 @@ $sucursalId = $auth->getSucursalId();
             $movimientos = $repo->movimientos($apId);
             $totalesMov = $repo->totalMovimientos($apId);
             $ventasEfectivo = $repo->totalVentasEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada);
+            $recibosEfectivo = $repo->totalRecibosEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada);
             $ventasTransferencia = $repo->totalVentasTransferenciaTurno($apId, $fecha, $puntoVenta, $apCreada);
             $ventasTarjeta = $repo->totalVentasTarjetaTurno($apId, $fecha, $puntoVenta, $apCreada);
             $totalRecibos = $repo->totalRecibosTurno($apId, $fecha, $puntoVenta, $apCreada);
@@ -155,6 +157,7 @@ $sucursalId = $auth->getSucursalId();
             'movimientos' => $movimientos,
             'totalesMov' => $totalesMov,
             'ventasEfectivo' => $ventasEfectivo,
+            'recibosEfectivo' => $recibosEfectivo,
             'ventasTransferencia' => $ventasTransferencia,
             'ventasTarjeta' => $ventasTarjeta,
             'totalRecibos' => $totalRecibos,
@@ -520,6 +523,7 @@ $sucursalId = $auth->getSucursalId();
         $apId = (int)$apertura['id'];
         $apCreada = (string)($apertura['created_at'] ?? date('Y-m-d') . ' 00:00:00');
         $ventasEfectivo = $repo->totalVentasEfectivoTurno($apId, date('Y-m-d'), $puntoVenta, $apCreada);
+        $recibosEfectivo = $repo->totalRecibosEfectivoTurno($apId, date('Y-m-d'), $puntoVenta, $apCreada);
         $totalesMov = $repo->totalMovimientos($apId);
         $arqueos = $repo->arqueos($apId);
 
@@ -527,6 +531,7 @@ $sucursalId = $auth->getSucursalId();
             'adminUser' => $adminUser,
             'apertura' => $apertura,
             'ventasEfectivo' => $ventasEfectivo,
+            'recibosEfectivo' => $recibosEfectivo,
             'totalesMov' => $totalesMov,
             'arqueos' => $arqueos,
             'csrf' => Csrf::token(),
@@ -601,6 +606,7 @@ $sucursalId = $auth->getSucursalId();
         $apCreada = (string)($apertura['created_at'] ?? date('Y-m-d') . ' 00:00:00');
         $fecha = date('Y-m-d');
         $ventasEfectivo = $repo->totalVentasEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada);
+        $recibosEfectivo = $repo->totalRecibosEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada);
         $ventasTransferencia = $repo->totalVentasTransferenciaTurno($apId, $fecha, $puntoVenta, $apCreada);
         $ventasTarjeta = $repo->totalVentasTarjetaTurno($apId, $fecha, $puntoVenta, $apCreada);
         $totalRecibos = $repo->totalRecibosTurno($apId, $fecha, $puntoVenta, $apCreada);
@@ -613,12 +619,13 @@ $sucursalId = $auth->getSucursalId();
         $totalesMov = $repo->totalMovimientos($apId);
 
         $montoInicial = (int)$apertura['monto_inicial_cents'];
-        $esperadoEfectivo = $montoInicial + $ventasEfectivo + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
+        $esperadoEfectivo = $montoInicial + $ventasEfectivo + $recibosEfectivo + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
 
         echo View::adminPage('admin/caja/cierre.php', [
             'adminUser' => $adminUser,
             'apertura' => $apertura,
             'ventasEfectivo' => $ventasEfectivo,
+            'recibosEfectivo' => $recibosEfectivo,
             'ventasTransferencia' => $ventasTransferencia,
             'ventasTarjeta' => $ventasTarjeta,
             'vouchersPorForma' => $vouchersPorForma,
@@ -659,8 +666,10 @@ $sucursalId = $auth->getSucursalId();
         $apCreada = (string)($apertura['created_at'] ?? $fecha . ' 00:00:00');
         $puntoVenta = $auth->getPuntoVenta();
         $ventasEfectivo = $repo->totalVentasEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada);
+        $recibosEfectivo = $repo->totalRecibosEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada);
         $totalesMov = $repo->totalMovimientos($apId);
         $efectivoDisponible = (int)$apertura['monto_inicial_cents'] + $ventasEfectivo
+            + $recibosEfectivo
             + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
 
         // Lo que se puede distribuir es el efectivo FÍSICO contado, no el del sistema.
@@ -975,6 +984,7 @@ $sucursalId = $auth->getSucursalId();
             'estado' => (string)($apertura['estado'] ?? ''),
             'montoInicial' => $ef['inicial'],
             'ventasEfectivo' => $ef['ventas_efectivo'],
+            'recibosEfectivo' => $ef['recibos_efectivo'],
             'vouchersPorForma' => $vouchersPorForma,
             'totalIngresos' => $ef['ingresos'],
             'totalEgresos' => $ef['egresos'],

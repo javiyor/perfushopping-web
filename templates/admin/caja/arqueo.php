@@ -2,6 +2,7 @@
 use Perfushopping\Web\Support\Format;
 $apertura = $apertura ?? null;
 $ventasEfectivo = (int)($ventasEfectivo ?? 0);
+$recibosEfectivo = (int)($recibosEfectivo ?? 0);
 $totalesMov = $totalesMov ?? ['total_ingresos' => 0, 'total_egresos' => 0];
 $arqueos = $arqueos ?? [];
 ?>
@@ -57,7 +58,7 @@ $arqueos = $arqueos ?? [];
                                 <strong id="saldoEsperado">
                                     <?php
                                     $montoInicial = (int)($apertura['monto_inicial_cents'] ?? 0);
-                                    $esperado = $montoInicial + $ventasEfectivo + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
+                                    $esperado = $montoInicial + $ventasEfectivo + $recibosEfectivo + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
                                     echo Format::moneyFromCents($esperado);
                                     ?>
                                 </strong>
@@ -69,6 +70,10 @@ $arqueos = $arqueos ?? [];
                             <div class="d-flex justify-content-between text-muted">
                                 <span>+ Ventas efectivo:</span>
                                 <span><?= Format::moneyFromCents($ventasEfectivo) ?></span>
+                            </div>
+                            <div class="d-flex justify-content-between text-muted">
+                                <span>+ Recibos en efectivo:</span>
+                                <span><?= Format::moneyFromCents($recibosEfectivo) ?></span>
                             </div>
                             <div class="d-flex justify-content-between text-muted">
                                 <span>+ Ingresos extra:</span>

@@ -5,6 +5,7 @@ $apertura = $apertura ?? null;
 $movimientos = $movimientos ?? [];
 $totalesMov = $totalesMov ?? ['total_ingresos' => 0, 'total_egresos' => 0];
 $ventasEfectivo = (int)($ventasEfectivo ?? 0);
+$recibosEfectivo = (int)($recibosEfectivo ?? 0);
 $ventasTransferencia = (int)($ventasTransferencia ?? 0);
 $ventasTarjeta = (int)($ventasTarjeta ?? 0);
 $totalRecibos = (int)($totalRecibos ?? 0);
@@ -118,7 +119,7 @@ if (!$cajasCerradas && $historial) {
 <?php else: ?>
 <?php
 $montoInicial = (int)$apertura['monto_inicial_cents'];
-$saldoEsperado = $montoInicial + $ventasEfectivo + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
+$saldoEsperado = $montoInicial + $ventasEfectivo + $recibosEfectivo + (int)$totalesMov['total_ingresos'] - (int)$totalesMov['total_egresos'];
 ?>
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
@@ -149,6 +150,7 @@ $saldoEsperado = $montoInicial + $ventasEfectivo + (int)$totalesMov['total_ingre
         <div class="card-dashboard text-center">
             <div class="h5 fw-bold mb-0 text-primary"><?= Format::moneyFromCents($totalRecibos) ?></div>
             <div class="small text-muted">Cobrado (recibos)</div>
+            <div class="small text-success">Efectivo: <?= Format::moneyFromCents($recibosEfectivo) ?></div>
         </div>
     </div>
     <div class="col-6 col-md-3">

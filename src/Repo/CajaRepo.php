@@ -790,15 +790,17 @@ final class CajaRepo
         $apCreada = (string)($ap['created_at'] ?? $fecha . ' 00:00:00');
         $inicial = (int)($ap['monto_inicial_cents'] ?? 0);
         $ventas = $apId > 0 ? $this->totalVentasEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada) : 0;
+        $recibosEfectivo = $apId > 0 ? $this->totalRecibosEfectivoTurno($apId, $fecha, $puntoVenta, $apCreada) : 0;
         $mov = $apId > 0 ? $this->totalMovimientos($apId) : ['total_ingresos' => 0, 'total_egresos' => 0];
         $ingresos = (int)($mov['total_ingresos'] ?? 0);
         $egresos = (int)($mov['total_egresos'] ?? 0);
         return [
             'inicial' => $inicial,
             'ventas_efectivo' => $ventas,
+            'recibos_efectivo' => $recibosEfectivo,
             'ingresos' => $ingresos,
             'egresos' => $egresos,
-            'saldo' => $inicial + $ventas + $ingresos - $egresos,
+            'saldo' => $inicial + $ventas + $recibosEfectivo + $ingresos - $egresos,
         ];
     }
 
@@ -831,6 +833,7 @@ final class CajaRepo
                 $out[$k] = (int)($row[$k] ?? 0);
             }
             $out['efectivo'] += $this->totalVouchersTurno($cajaId, $fecha, $aperturaCreada, 'efectivo');
+            $out['efectivo'] += $this->totalRecibosEfectivoTurno($cajaId, $fecha, $puntoVenta, $aperturaCreada);
             $out['tarjeta'] += $this->totalVouchersTurno($cajaId, $fecha, $aperturaCreada, 'tarjeta');
             $out['transferencia'] += $this->totalVouchersTurno($cajaId, $fecha, $aperturaCreada, 'banco');
         } catch (\Throwable $e) {
@@ -1187,6 +1190,41 @@ final class CajaRepo
         } catch (\Throwable $e) {
             error_log('CajaRepo::totalRecibosTurno error: ' . $e->getMessage());
             return 0;
+        }
+    }
+
+    /** Importe de recibos realmente cobrado en efectivo durante esta apertura. */
+    public function totalRecibosEfectivoTurno(int $cajaId, string $fecha, int $puntoVenta, string $aperturaCreada): int
+    {
+        $this->ensureCajaColumnas();
+        $pvWhere = '';
+        $params = [':fec' => $fecha, ':caja' => $cajaId, ':apCreada' => $aperturaCreada];
+        if ($this->recibosTienePuntoVenta()) {
+            $pvWhere = ' AND r.punto_venta = :pv';
+            $params[':pv'] = $puntoVenta;
+        }
+        $where = "r.estado = 'emitido' AND r.fecha = :fec AND " . $this->turnoWhere('r') . $pvWhere;
+        try {
+            (new \Perfushopping\Web\Repo\ReciboRepo())->ensurePaymentStorage();
+            $st = Db::pdo()->prepare("SELECT COALESCE(SUM(CASE
+                    WHEN rp.id IS NULL THEN CASE WHEN r.forma_pago = 'efectivo' THEN r.monto_cents ELSE 0 END
+                    WHEN COALESCE(NULLIF(rp.forma_pago, ''), r.forma_pago) = 'efectivo' THEN rp.monto_cents
+                    ELSE 0 END), 0)
+                FROM recibos r
+                LEFT JOIN recibo_pagos rp ON rp.recibo_id = r.id
+                WHERE {$where}");
+            $st->execute($params);
+            return (int)$st->fetchColumn();
+        } catch (\Throwable $e) {
+            error_log('CajaRepo::totalRecibosEfectivoTurno detailed query error: ' . $e->getMessage());
+            try {
+                $st = Db::pdo()->prepare("SELECT COALESCE(SUM(r.monto_cents), 0) FROM recibos r WHERE {$where} AND r.forma_pago = 'efectivo'");
+                $st->execute($params);
+                return (int)$st->fetchColumn();
+            } catch (\Throwable $fallbackError) {
+                error_log('CajaRepo::totalRecibosEfectivoTurno error: ' . $fallbackError->getMessage());
+                return 0;
+            }
         }
     }
 
