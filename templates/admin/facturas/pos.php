@@ -211,7 +211,12 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
 
 <?php if ($editarId > 0): ?>
 <span class="badge bg-warning text-dark fs-6"><i class="bi bi-pencil"></i> Editando <?= htmlspecialchars((string)($editarFactura['codigo'] ?? '')) ?></span>
-<?php endif; ?>
+    <?php endif; ?>
+</div>
+
+<div class="small text-muted mb-2" aria-label="Atajos de teclado">
+    Atajos: <kbd>F2</kbd> Vendedor · <kbd>F3</kbd> Buscar productos · <kbd>F4</kbd> Nuevo cliente ·
+    <kbd>F5</kbd> Forma de pago · <kbd>F6</kbd> Agregar forma de pago · <kbd>F8</kbd> Facturar
 </div>
 
 <?php if ($editarId > 0): ?>
@@ -2277,4 +2282,45 @@ function submitFactura() {
 }
 
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+document.addEventListener('keydown', function(event) {
+    const shortcut = ['F2', 'F3', 'F4', 'F5', 'F6', 'F8'].includes(event.key);
+    if (!shortcut || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    event.preventDefault();
+
+    const modal = document.getElementById('nuevoClienteModal');
+    const modalAbierto = modal && modal.classList.contains('show');
+    if (modalAbierto && event.key !== 'F4') return;
+
+    if (event.key === 'F2') {
+        const vendedor = document.getElementById('vendedorId');
+        if (vendedor && !vendedor.disabled) { vendedor.focus(); vendedor.click(); }
+    } else if (event.key === 'F3') {
+        const producto = document.getElementById('productSearch');
+        if (producto) { producto.focus(); producto.select(); }
+    } else if (event.key === 'F4') {
+        if (modalAbierto) {
+            document.getElementById('ncRazon')?.focus();
+        } else if (modal) {
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        }
+    } else if (event.key === 'F5') {
+        let forma = document.querySelector('#pagosContainer .pago-line .fp-forma');
+        if (!forma) {
+            addPagoLine();
+            forma = document.querySelector('#pagosContainer .pago-line .fp-forma');
+        }
+        forma?.focus();
+        forma?.click();
+    } else if (event.key === 'F6') {
+        addPagoLine();
+        const formas = document.querySelectorAll('#pagosContainer .pago-line .fp-forma');
+        const nuevaForma = formas[formas.length - 1];
+        nuevaForma?.focus();
+        nuevaForma?.click();
+    } else if (event.key === 'F8') {
+        const botonFacturar = document.getElementById('btnFacturar');
+        if (botonFacturar && !botonFacturar.disabled) submitFactura();
+    }
+});
 </script>
