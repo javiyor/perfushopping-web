@@ -149,7 +149,7 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
 
     <?php $vendedores = $vendedores ?? []; if ($vendedores): ?>
     <div class="pos-cliente">
-        <span class="text-muted small">Vendedor:</span>
+        <span class="text-muted small">Vendedor <kbd>F2</kbd>:</span>
         <select class="form-select form-select-sm" id="vendedorId" style="width:auto">
             <option value="0">— Seleccionar —</option>
             <?php foreach ($vendedores as $v): ?>
@@ -214,11 +214,6 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
     <?php endif; ?>
 </div>
 
-<div class="small text-muted mb-2" aria-label="Atajos de teclado">
-    Atajos: <kbd>F2</kbd> Vendedor · <kbd>F3</kbd> Buscar productos · <kbd>F4</kbd> Nuevo cliente ·
-    <kbd>F5</kbd> Forma de pago · <kbd>F6</kbd> Agregar forma de pago · <kbd>F8</kbd> Facturar
-</div>
-
 <?php if ($editarId > 0): ?>
 <div class="alert alert-warning small py-2">
     <?php if ($edicionPendiente): ?>
@@ -241,7 +236,7 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
     <input type="hidden" id="clienteCondIva" value="consumidor_final" />
     <input type="hidden" id="emisorIva" value="<?= htmlspecialchars($emisorIva ?? '') ?>" />
     <button class="btn btn-sm btn-outline-secondary" type="button" onclick="clearCliente()" title="Consumidor Final"><i class="bi bi-person-x"></i></button>
-    <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#nuevoClienteModal" title="Cargar nuevo cliente"><i class="bi bi-person-plus"></i> Nuevo</button>
+    <button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#nuevoClienteModal" title="Cargar nuevo cliente"><i class="bi bi-person-plus"></i> Nuevo <kbd>F4</kbd></button>
 </div>
 <div id="clienteSuggestions" style="position:relative"></div>
 
@@ -341,6 +336,7 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
     <div class="pos-left">
         <div class="pos-search-box">
             <div class="d-flex gap-1">
+                <span class="text-muted small text-nowrap align-self-center"><kbd>F3</kbd></span>
                 <input id="productSearch" placeholder="🔍 Buscar producto por nombre, código o ID..." autofocus class="flex-fill" style="flex:1" />
                 <button class="btn btn-sm btn-outline-secondary" type="button" id="btnScanCam" title="Escanear código de barras con la cámara"><i class="bi bi-camera"></i></button>
             </div>
@@ -421,7 +417,7 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
         <div class="card shadow-sm mb-3">
             <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-cash-stack"></i> Formas de pago</span>
-                <button class="btn btn-sm btn-outline-primary" type="button" onclick="addPagoLine()"><i class="bi bi-plus-lg"></i> Agregar</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" onclick="addPagoLine()"><i class="bi bi-plus-lg"></i> Agregar <kbd>F6</kbd></button>
             </div>
             <div class="card-body">
                 <div id="pagosContainer"></div>
@@ -456,7 +452,7 @@ $pedidoDescPct = $pedidoDescPct ?? 0;
         <input type="hidden" id="csrfToken" value="<?= htmlspecialchars($csrfToken) ?>" />
 
         <button class="btn btn-accent w-100 py-3 fw-bold fs-5" id="btnFacturar" onclick="submitFactura()" <?= $edicionPendiente ? 'disabled' : '' ?>>
-            <i class="bi bi-<?= $editarId > 0 ? 'pencil' : 'receipt' ?>"></i> <?= $editarId > 0 ? 'GUARDAR CAMBIOS' : 'FACTURAR' ?>
+            <i class="bi bi-<?= $editarId > 0 ? 'pencil' : 'receipt' ?>"></i> <?= $editarId > 0 ? 'GUARDAR CAMBIOS' : 'FACTURAR' ?> <kbd>F8</kbd>
         </button>
     </div>
 </div>
@@ -1895,11 +1891,13 @@ function formaTipo(forma) {
 
 function addPagoLine(forma) {
     const container = document.getElementById('pagosContainer');
+    const esPrimerPago = !container.querySelector('.fp-forma');
     const div = document.createElement('div');
     div.className = 'pago-line border rounded p-2 mb-2 bg-light';
     div.innerHTML = `
         <div class="row g-1 align-items-center">
             <div class="col-7">
+                <label class="form-label small text-muted mb-1">Forma de pago${esPrimerPago ? ' <kbd>F5</kbd>' : ''}</label>
                 <select class="form-select form-select-sm fp-forma" onchange="onPagoFormaChange(this)">
                     ${FORMAS_PAGO.map(f => {
                         const deshabilitada = f[0] === 'cuenta_corriente' && !cuentaCorrientePermitida();
