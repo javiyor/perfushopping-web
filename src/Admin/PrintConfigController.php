@@ -135,7 +135,7 @@ final class PrintConfigController
             'puntoVenta' => $puntoVenta,
             'impresora' => $repo->impresoraActivaPorPV($puntoVenta),
             'csrf' => Csrf::token(),
-            'pageTitle' => 'Spooler de tickets — PV ' . $puntoVenta,
+            'pageTitle' => 'Impresión en caja — PV ' . $puntoVenta,
         ]);
     }
 

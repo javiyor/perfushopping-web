@@ -2,7 +2,6 @@
 $list = $list ?? [];
 $sucursales = $sucursales ?? [];
 $flash = $flash ?? null;
-$baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
 ?>
 <?php if ($flash): ?>
 <div class="alert alert-<?= ($flash['type'] ?? '') === 'ok' ? 'success' : 'danger' ?> py-2">
@@ -11,12 +10,12 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
 <?php endif; ?>
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
-        <h4 class="fw-bold mb-1">Impresoras de tickets</h4>
-        <p class="text-muted small mb-0">Asociá una impresora activa a cada punto de venta para imprimir las facturas.</p>
+        <h4 class="fw-bold mb-1">Impresión de facturas</h4>
+        <p class="text-muted small mb-0">Configurá qué impresora usa cada punto de venta.</p>
     </div>
     <div class="d-flex gap-2">
-        <a class="btn btn-outline-secondary btn-sm" href="/admin/impresion/spooler"><i class="bi bi-printer"></i> Spooler</a>
-        <button class="btn btn-accent btn-sm" onclick="abrirModal(null)"><i class="bi bi-plus-lg"></i> Nueva</button>
+        <a class="btn btn-outline-primary btn-sm" href="/admin/impresion/spooler"><i class="bi bi-printer"></i> Pantalla de impresión en caja</a>
+        <button class="btn btn-accent btn-sm" type="button" onclick="abrirModal(null)"><i class="bi bi-plus-lg"></i> Configurar impresora</button>
     </div>
 </div>
 
@@ -25,18 +24,18 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
         <table class="table table-admin table-hover mb-0">
             <thead>
                 <tr>
-                    <th>Nombre</th>
-                    <th>Punto de venta</th>
-                    <th>Sucursal</th>
-                    <th>Papel</th>
-                    <th>Estado</th>
+                    <th>Nombre para identificarla</th>
+                    <th>PV en facturas</th>
+                    <th>Local</th>
+                    <th>Ancho del ticket</th>
+                    <th>Disponible</th>
                     <th>Impresora de etiquetas</th>
                     <th style="width:245px">Acciones</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (!$list): ?>
-                <tr><td colspan="7" class="text-center text-muted py-4">Todavía no hay impresoras configuradas. Agregá una por cada punto de venta.</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">No hay impresoras configuradas. Usá “Configurar impresora” para asignar una al punto de venta.</td></tr>
                 <?php else: ?>
                     <?php foreach ($list as $imp): ?>
                     <tr>
@@ -77,7 +76,7 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
                             <form method="post" action="/admin/impresion/impresora/eliminar" class="d-inline" onsubmit="return confirm('¿Eliminar esta impresora?')">
                                 <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
                                 <input type="hidden" name="id" value="<?= (int)$imp['id'] ?>" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar impresora"><i class="bi bi-trash"></i></button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar impresora"><i class="bi bi-trash"></i> Eliminar</button>
                             </form>
                         </td>
                     </tr>
@@ -90,37 +89,13 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
 
 <div class="card border-primary-subtle bg-primary-subtle mt-3">
     <div class="card-body">
-        <h6 class="fw-bold"><i class="bi bi-info-circle"></i> ¿Cómo activar la impresión automática?</h6>
+        <h6 class="fw-bold"><i class="bi bi-info-circle"></i> Puesta en marcha</h6>
         <ol class="small mb-2">
-            <li>Verificá que haya una impresora <strong>activa</strong> para el punto de venta de la caja.</li>
-            <li>En la computadora de la caja, iniciá sesión y abrí el <a href="/admin/impresion/spooler"><strong>Spooler de impresión</strong></a>.</li>
-            <li>Dejá esa pantalla abierta. Las facturas nuevas se enviarán a la impresora automáticamente.</li>
+            <li>Agregá una impresora para el <strong>PV</strong> que figura en las facturas de esa caja.</li>
+            <li>En la computadora del mostrador, iniciá sesión y presioná <strong>Pantalla de impresión en caja</strong>.</li>
+            <li>Dejá esa pantalla abierta. Las facturas de ese PV aparecerán en la cola para imprimir.</li>
         </ol>
-        <div class="small text-muted">Para el uso habitual no hace falta copiar enlaces ni tokens. “Papel” indica el ancho configurado del ticket.</div>
-    </div>
-</div>
-
-<details class="card shadow-sm mt-3">
-    <summary class="card-header bg-white fw-semibold" style="cursor:pointer">Integración técnica con un agente local (opcional)</summary>
-    <div class="card-body">
-        <p class="small text-muted">Esto no es una página para abrir manualmente. Solo se usa si tenés un programa agente instalado en la computadora de impresión; el agente consulta la API con el token privado de cada impresora.</p>
-        <?php if ($list): ?>
-        <div class="table-responsive">
-            <table class="table table-sm mb-0">
-                <thead><tr><th>Impresora</th><th>Punto de venta</th><th>Dirección para el agente</th><th></th></tr></thead>
-                <tbody>
-                    <?php foreach ($list as $imp): $apiUrl = $baseUrl . '/api/print/jobs?token=' . rawurlencode((string)($imp['token'] ?? '')); ?>
-                    <tr>
-                        <td><?= htmlspecialchars((string)($imp['nombre'] ?? '')) ?></td>
-                        <td>PV <?= (int)($imp['punto_venta'] ?? 0) ?></td>
-                        <td><code class="small text-break"><?= htmlspecialchars($apiUrl) ?></code></td>
-                        <td><button class="btn btn-sm btn-outline-secondary" type="button" onclick="copiarDireccionAgente(this)" data-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"><i class="bi bi-clipboard"></i> Copiar</button></td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-        <?php endif; ?>
+        <div class="small text-muted">“Ancho del ticket” debe coincidir con el papel físico: 58 mm o 80 mm. No hace falta copiar enlaces ni códigos.</div>
     </div>
 </div>
 
@@ -135,16 +110,17 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
             </div>
             <div class="modal-body">
                 <div class="mb-3">
-                    <label class="form-label">Nombre</label>
-                    <input type="text" name="nombre" id="inputNombre" class="form-control" required placeholder="Ej: Ticket mostrador" />
+                    <label class="form-label">Nombre para identificarla</label>
+                    <input type="text" name="nombre" id="inputNombre" class="form-control" required placeholder="Ej: Caja mostrador" />
                 </div>
                 <div class="row mb-3">
                     <div class="col">
-                        <label class="form-label">Punto de venta (ARCA)</label>
+                        <label class="form-label">Punto de venta (PV)</label>
                         <input type="number" name="punto_venta" id="inputPv" class="form-control" min="1" required />
+                        <div class="form-text">Debe coincidir con el PV usado al facturar en esta caja.</div>
                     </div>
                     <div class="col">
-                        <label class="form-label">Sucursal</label>
+                        <label class="form-label">Local / sucursal</label>
                         <select name="sucursal_id" id="inputSucursal" class="form-select">
                             <option value="">—</option>
                             <?php foreach ($sucursales as $s): ?>
@@ -153,7 +129,7 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
                         </select>
                     </div>
                     <div class="col">
-                        <label class="form-label">Papel</label>
+                        <label class="form-label">Ancho del ticket</label>
                         <select name="formato" id="inputFormato" class="form-select">
                             <option value="80mm">80mm</option>
                             <option value="58mm">58mm</option>
@@ -162,7 +138,7 @@ $baseUrl = rtrim(\Perfushopping\Web\Support\Format::baseUrl(), '/');
                 </div>
                 <div class="form-check">
                     <input type="checkbox" name="activo" id="inputActivo" class="form-check-input" value="1" checked />
-                    <label class="form-check-label" for="inputActivo">Activa</label>
+                    <label class="form-check-label" for="inputActivo">Disponible para imprimir</label>
                 </div>
             </div>
             <div class="modal-footer">
@@ -184,22 +160,6 @@ const impresoras = <?= json_encode(array_map(function($imp) {
         'activo' => !empty($imp['activo']),
     ];
 }, $list)) ?>;
-
-function copiarDireccionAgente(button) {
-    const url = button.dataset.url || '';
-    if (!url) return;
-    if (!navigator.clipboard || !navigator.clipboard.writeText) {
-        window.prompt('Copiá la dirección del agente:', url);
-        return;
-    }
-    navigator.clipboard.writeText(url).then(function() {
-        const anterior = button.innerHTML;
-        button.innerHTML = '<i class="bi bi-check-lg"></i> Copiado';
-        setTimeout(function() { button.innerHTML = anterior; }, 1500);
-    }).catch(function() {
-        window.prompt('Copiá la dirección del agente:', url);
-    });
-}
 
 function abrirModal(id) {
     const modal = new bootstrap.Modal(document.getElementById('modalImpresora'));

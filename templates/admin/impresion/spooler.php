@@ -4,7 +4,7 @@ $impresora = $impresora ?? null;
 ?>
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
-        <h4 class="fw-bold mb-1">Spooler de tickets</h4>
+        <h4 class="fw-bold mb-1">Pantalla de impresión en caja</h4>
         <p class="text-muted small mb-0">
             PV <span class="badge bg-primary align-middle"> <?= $puntoVenta ?> </span>
             &middot; Dejá esta pestaña abierta en la PC del mostrador: imprime sola cada factura en cola.
