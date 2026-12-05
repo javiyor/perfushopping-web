@@ -31,10 +31,10 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
     display:flex; flex-direction:column; align-items:center;
     border:1px dashed #ccc; overflow:hidden; padding:0.8mm;
 }
-.label .row-produ { font-size:7px; font-weight:bold; text-align:center; line-height:1.15; max-height:6mm; overflow:hidden; word-break:break-all; width:100%; }
-.label .row-id { font-size:7px; color:#555; text-align:center; margin:1px 0; }
-.label .row-price { font-size:11px; font-weight:bold; margin:1px 0; }
-.label .row-price-ws { font-size:7px; color:#666; }
+.label .row-produ { font-size:8px; font-weight:bold; text-align:center; line-height:1.15; max-height:5.5mm; overflow:hidden; word-break:break-all; width:100%; }
+.label .row-id { font-size:8px; color:#555; text-align:center; margin:1px 0; }
+.label .row-price { font-size:12px; font-weight:bold; margin:1px 0; }
+.label .row-price-ws { font-size:8px; color:#666; }
 .label .barcode-wrap { width:100%; margin-top:1px; line-height:0; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
