@@ -39,6 +39,7 @@ final class EmpleadoController
 
         $config = $id > 0 ? $repo->findConfig($id) : null;
         $comisiones = $id > 0 ? $repo->getComisiones($id) : [];
+        $notas = $id > 0 && $config ? $repo->notasEmpleado($id) : [];
         $marcas = $repo->listMarcas();
 
         echo View::adminPage('admin/empleados/edit.php', [
@@ -47,6 +48,7 @@ final class EmpleadoController
             'config' => $config,
             'editId' => $id,
             'comisiones' => $comisiones,
+            'notas' => $notas,
             'marcas' => $marcas,
             'csrf' => Csrf::token(),
             'pageTitle' => $config ? 'Configurar ' . ($config['nombre'] ?? '') : 'Nueva configuración',
@@ -72,6 +74,40 @@ final class EmpleadoController
 
         $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Configuración guardada.'];
         Response::redirect('/admin/empleados');
+    }
+
+    public function notaStore(array $params): void
+    {
+        $adminUser = (new AdminAuthService())->requirePermiso('usuarios_admin');
+        Csrf::check($_POST['_csrf'] ?? null);
+
+        $adminUserId = (int)($_POST['admin_user_id'] ?? 0);
+        $tipo = trim((string)($_POST['tipo'] ?? ''));
+        $fecha = trim((string)($_POST['fecha'] ?? ''));
+        $nota = trim((string)($_POST['nota'] ?? ''));
+        $notificar = isset($_POST['notificar_liquidacion']);
+        $tipos = ['recordatorio', 'falta', 'apercibimiento', 'otro'];
+        $repo = new EmpleadoRepo();
+        if ($adminUserId <= 0 || !$repo->findConfig($adminUserId) || !in_array($tipo, $tipos, true)
+            || !$this->fechaValida($fecha) || $nota === '' || mb_strlen($nota) > 5000) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Revisá la categoría, fecha y contenido de la nota.'];
+            Response::redirect('/admin/empleados/' . $adminUserId);
+        }
+
+        $repo->guardarNotaEmpleado($adminUserId, $tipo, $fecha, $nota, $notificar, (int)$adminUser['id']);
+        $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Nota agendada.'];
+        Response::redirect('/admin/empleados/' . $adminUserId);
+    }
+
+    public function notaDelete(array $params): void
+    {
+        (new AdminAuthService())->requirePermiso('usuarios_admin');
+        Csrf::check($_POST['_csrf'] ?? null);
+        $adminUserId = (int)($_POST['admin_user_id'] ?? 0);
+        $id = (int)($_POST['id'] ?? 0);
+        $deleted = $adminUserId > 0 && $id > 0 && (new EmpleadoRepo())->eliminarNotaEmpleado($id, $adminUserId);
+        $_SESSION['admin_flash'] = ['type' => $deleted ? 'ok' : 'warning', 'text' => $deleted ? 'Nota eliminada.' : 'No se encontró la nota.'];
+        Response::redirect('/admin/empleados/' . $adminUserId);
     }
 
     public function saveComision(array $params): void
@@ -342,12 +378,16 @@ final class EmpleadoController
         $periodo = trim((string)($_GET['periodo'] ?? $periodoAnterior));
         $resultado = null;
         $config = null;
+        $notasLiquidacion = [];
         $gastosDesde = trim((string)($_GET['gastos_desde'] ?? ''));
         $gastosHasta = trim((string)($_GET['gastos_hasta'] ?? date('Y-m-d')));
 
         if ($vendedorId > 0) {
             $config = $repo->findConfig($vendedorId);
             if ($config) {
+                if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)) {
+                    $notasLiquidacion = $repo->notasParaLiquidacion($vendedorId, $periodo);
+                }
                 if ($gastosDesde === '' || !$this->fechaValida($gastosDesde)) {
                     $gastosDesde = $repo->fechaInicioAdelantos($vendedorId);
                 }
@@ -372,6 +412,7 @@ final class EmpleadoController
             'periodo' => $periodo,
             'resultado' => $resultado,
             'config' => $config,
+            'notasLiquidacion' => $notasLiquidacion,
             'adelantos' => $adelantos,
             'gastosDesde' => $gastosDesde,
             'gastosHasta' => $gastosHasta,

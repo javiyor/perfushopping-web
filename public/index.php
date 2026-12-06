@@ -661,6 +661,8 @@ $router->get('/admin/empleados/nuevo', [AdminEmpleadoController::class, 'edit'])
 $router->get('/admin/empleados/(?P<id>\d+)', [AdminEmpleadoController::class, 'edit']);
 $router->get('/admin/empleados/comisiones', [AdminEmpleadoController::class, 'comisionesInforme']);
 $router->post('/admin/empleados/guardar', [AdminEmpleadoController::class, 'save']);
+$router->post('/admin/empleados/notas/guardar', [AdminEmpleadoController::class, 'notaStore']);
+$router->post('/admin/empleados/notas/eliminar', [AdminEmpleadoController::class, 'notaDelete']);
 $router->post('/admin/empleados/comisiones/guardar', [AdminEmpleadoController::class, 'saveComision']);
 $router->post('/admin/empleados/comisiones/eliminar', [AdminEmpleadoController::class, 'deleteComision']);
 $router->post('/admin/empleados/comisiones/compartir', [AdminEmpleadoController::class, 'compartirComisiones']);

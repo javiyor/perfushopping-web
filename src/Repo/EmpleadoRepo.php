@@ -9,6 +9,69 @@ final class EmpleadoRepo
 {
     private static bool $asistenciaTableReady = false;
     private static bool $adelantosTableReady = false;
+    private static bool $notasTableReady = false;
+
+    private function ensureNotasTable(): void
+    {
+        if (self::$notasTableReady) return;
+        Db::pdo()->exec("CREATE TABLE IF NOT EXISTS empleado_notas (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            admin_user_id INT UNSIGNED NOT NULL,
+            tipo VARCHAR(30) NOT NULL,
+            fecha DATE NOT NULL,
+            nota TEXT NOT NULL,
+            notificar_liquidacion TINYINT(1) NOT NULL DEFAULT 1,
+            creado_por INT UNSIGNED DEFAULT NULL,
+            created_at DATETIME NOT NULL,
+            KEY idx_emp_notas_periodo (admin_user_id, fecha, notificar_liquidacion)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        self::$notasTableReady = true;
+    }
+
+    public function notasEmpleado(int $adminUserId): array
+    {
+        $this->ensureNotasTable();
+        $st = Db::pdo()->prepare('SELECT id, tipo, fecha, nota, notificar_liquidacion, created_at
+            FROM empleado_notas WHERE admin_user_id=:uid ORDER BY fecha DESC, id DESC');
+        $st->execute([':uid' => $adminUserId]);
+        return $st->fetchAll();
+    }
+
+    public function notasParaLiquidacion(int $adminUserId, string $periodo): array
+    {
+        $this->ensureNotasTable();
+        $inicio = $periodo . '-01';
+        $fin = (new \DateTimeImmutable($inicio))->modify('+1 month')->format('Y-m-d');
+        $st = Db::pdo()->prepare('SELECT id, tipo, fecha, nota FROM empleado_notas
+            WHERE admin_user_id=:uid AND notificar_liquidacion=1 AND fecha>=:inicio AND fecha<:fin
+            ORDER BY fecha, id');
+        $st->execute([':uid' => $adminUserId, ':inicio' => $inicio, ':fin' => $fin]);
+        return $st->fetchAll();
+    }
+
+    public function guardarNotaEmpleado(int $adminUserId, string $tipo, string $fecha, string $nota, bool $notificar, int $creadoPor): void
+    {
+        $this->ensureNotasTable();
+        $st = Db::pdo()->prepare('INSERT INTO empleado_notas
+            (admin_user_id, tipo, fecha, nota, notificar_liquidacion, creado_por, created_at)
+            VALUES (:uid, :tipo, :fecha, :nota, :notificar, :creado_por, NOW())');
+        $st->execute([
+            ':uid' => $adminUserId,
+            ':tipo' => $tipo,
+            ':fecha' => $fecha,
+            ':nota' => $nota,
+            ':notificar' => $notificar ? 1 : 0,
+            ':creado_por' => $creadoPor,
+        ]);
+    }
+
+    public function eliminarNotaEmpleado(int $id, int $adminUserId): bool
+    {
+        $this->ensureNotasTable();
+        $st = Db::pdo()->prepare('DELETE FROM empleado_notas WHERE id=:id AND admin_user_id=:uid LIMIT 1');
+        $st->execute([':id' => $id, ':uid' => $adminUserId]);
+        return $st->rowCount() > 0;
+    }
 
     private function ensureAdelantosTable(): void
     {

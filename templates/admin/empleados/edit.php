@@ -109,6 +109,74 @@
     </div>
 </form>
 
+<?php if ($editId > 0 && $config): ?>
+<div class="card shadow-sm mt-3" id="notas-empleado">
+    <div class="card-header bg-white fw-semibold">Notas y avisos</div>
+    <div class="card-body">
+        <p class="text-muted small">Agendá recordatorios, faltas o apercibimientos. Los avisos seleccionados aparecerán al liquidar el período de su fecha.</p>
+        <form method="post" action="/admin/empleados/notas/guardar" class="row g-2 align-items-end mb-4">
+            <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+            <input type="hidden" name="admin_user_id" value="<?= $editId ?>" />
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Categoría</label>
+                <select class="form-select form-select-sm" name="tipo" required>
+                    <option value="recordatorio">Recordatorio</option>
+                    <option value="falta">Falta</option>
+                    <option value="apercibimiento">Apercibimiento</option>
+                    <option value="otro">Otro</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Fecha</label>
+                <input class="form-control form-control-sm" type="date" name="fecha" value="<?= date('Y-m-d') ?>" required />
+            </div>
+            <div class="col-md-7">
+                <label class="form-label small fw-semibold">Nota</label>
+                <textarea class="form-control form-control-sm" name="nota" rows="2" maxlength="5000" required></textarea>
+            </div>
+            <div class="col-md-8">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="notificar_liquidacion" id="notificarLiquidacion" value="1" checked />
+                    <label class="form-check-label small" for="notificarLiquidacion">Mostrar como aviso al liquidar ese período</label>
+                </div>
+            </div>
+            <div class="col-md-4 text-md-end">
+                <button class="btn btn-accent btn-sm" type="submit"><i class="bi bi-calendar-plus"></i> Agendar nota</button>
+            </div>
+        </form>
+
+        <?php if (!$notas): ?>
+        <p class="text-muted small mb-0">Todavía no hay notas agendadas.</p>
+        <?php else: ?>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Fecha</th><th>Categoría</th><th>Nota</th><th>Aviso en liquidación</th><th></th></tr></thead>
+                <tbody>
+                <?php foreach ($notas as $notaItem): ?>
+                    <?php $tipoNota = ['recordatorio' => 'Recordatorio', 'falta' => 'Falta', 'apercibimiento' => 'Apercibimiento', 'otro' => 'Otro'][$notaItem['tipo']] ?? 'Otro'; ?>
+                    <tr>
+                        <td class="text-nowrap"><?= htmlspecialchars(date('d/m/Y', strtotime($notaItem['fecha']))) ?></td>
+                        <td><?= htmlspecialchars($tipoNota) ?></td>
+                        <td><?= nl2br(htmlspecialchars($notaItem['nota'])) ?></td>
+                        <td><?= (int)$notaItem['notificar_liquidacion'] ? 'Sí' : 'No' ?></td>
+                        <td class="text-end">
+                            <form method="post" action="/admin/empleados/notas/eliminar" onsubmit="return confirm('¿Eliminar esta nota?')">
+                                <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                                <input type="hidden" name="admin_user_id" value="<?= $editId ?>" />
+                                <input type="hidden" name="id" value="<?= (int)$notaItem['id'] ?>" />
+                                <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="Eliminar nota"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if ($editId > 0 && $marcas): ?>
 <div id="comisionModal" class="modal fade" tabindex="-1">
     <div class="modal-dialog modal-sm">

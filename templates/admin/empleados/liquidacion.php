@@ -46,6 +46,18 @@
     <input type="hidden" name="periodo" value="<?= htmlspecialchars($periodo) ?>" />
     <input type="hidden" name="gastos_desde" value="<?= htmlspecialchars($gastosDesde ?? '') ?>" />
     <input type="hidden" name="gastos_hasta" value="<?= htmlspecialchars($gastosHasta ?? '') ?>" />
+<?php if (!empty($notasLiquidacion)): ?>
+    <div class="alert alert-warning mb-3" role="status">
+        <div class="fw-semibold mb-2"><i class="bi bi-bell-fill"></i> Avisos para esta liquidación (<?= count($notasLiquidacion) ?>)</div>
+        <?php foreach ($notasLiquidacion as $indiceAviso => $aviso): ?>
+            <?php $tipoAviso = ['recordatorio' => 'Recordatorio', 'falta' => 'Falta', 'apercibimiento' => 'Apercibimiento', 'otro' => 'Otro'][$aviso['tipo']] ?? 'Otro'; ?>
+            <div class="small <?= $indiceAviso > 0 ? 'mt-2 pt-2 border-top' : '' ?>">
+                <strong><?= htmlspecialchars($tipoAviso) ?></strong> · <?= htmlspecialchars(date('d/m/Y', strtotime($aviso['fecha']))) ?><br />
+                <?= nl2br(htmlspecialchars($aviso['nota'])) ?>
+            </div>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 <div class="row g-3">
     <div class="col-lg-7">
         <div class="card shadow-sm">
