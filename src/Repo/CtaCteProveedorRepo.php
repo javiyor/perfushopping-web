@@ -756,7 +756,20 @@ final class CtaCteProveedorRepo
                 ];
             }
         }
-        usort($out, static fn(array $a, array $b): int => strcmp((string)($a['fecha'] ?? ''), (string)($b['fecha'] ?? '')));
+        usort($out, static function (array $a, array $b): int {
+            $dueA = (string)($a['vencimiento'] ?? '');
+            $dueB = (string)($b['vencimiento'] ?? '');
+            if ($dueA !== $dueB) {
+                if ($dueA === '') return 1;
+                if ($dueB === '') return -1;
+                return strcmp($dueA, $dueB);
+            }
+
+            $documentA = trim((string)($a['tipo'] ?? '') . ' ' . (string)($a['punto_venta'] ?? '') . '-' . (string)($a['numero_desde'] ?? ''));
+            $documentB = trim((string)($b['tipo'] ?? '') . ' ' . (string)($b['punto_venta'] ?? '') . '-' . (string)($b['numero_desde'] ?? ''));
+            $byDocument = strnatcasecmp($documentA, $documentB);
+            return $byDocument !== 0 ? $byDocument : ((int)$a['id'] <=> (int)$b['id']);
+        });
         return $out;
     }
 

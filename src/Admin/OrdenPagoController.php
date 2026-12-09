@@ -188,6 +188,7 @@ final class OrdenPagoController
             'estado' => 'pagada',
             'concepto' => trim((string)($_POST['concepto'] ?? '')),
         ], $pagos, (int)$adminUser['id']);
+        $codigo = (string)($repo->findById($id)['codigo'] ?? $codigo);
 
         // Marcar como entregados los cheques de terceros usados
         foreach ($formasPago as $idx => $fp) {

@@ -95,9 +95,12 @@ final class OrdenPagoRepo
 
     public function nextCodigo(): string
     {
-        $st = Db::pdo()->query("SELECT COUNT(*) FROM ordenes_pago WHERE YEAR(created_at) = YEAR(CURDATE())");
-        $count = (int)$st->fetchColumn();
-        return 'OP-' . date('Y') . '-' . str_pad((string)($count + 1), 5, '0', STR_PAD_LEFT);
+        $year = date('Y');
+        $st = Db::pdo()->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(codigo, '-', -1) AS UNSIGNED)), 0)
+            FROM ordenes_pago WHERE codigo LIKE :prefix");
+        $st->execute([':prefix' => 'OP-' . $year . '-%']);
+        $next = (int)$st->fetchColumn() + 1;
+        return 'OP-' . $year . '-' . str_pad((string)$next, 5, '0', STR_PAD_LEFT);
     }
 
     public function findProveedores(string $q, int $limit = 10): array
@@ -191,44 +194,53 @@ final class OrdenPagoRepo
     {
         $this->ensurePagosBanco();
         $pdo = Db::pdo();
-        $pdo->beginTransaction();
-        try {
-            $st = $pdo->prepare('
-                INSERT INTO ordenes_pago (codigo, proveedor_id, proveedor_nombre, fecha, monto_cents, estado, concepto, created_by, created_at, updated_at)
-                VALUES (:codigo, :prov_id, :prov_nombre, :fecha, :monto, :estado, :concepto, :cb, NOW(), NOW())
-            ');
-            $st->execute([
-                ':codigo' => $data['codigo'],
-                ':prov_id' => $data['proveedor_id'],
-                ':prov_nombre' => $data['proveedor_nombre'],
-                ':fecha' => $data['fecha'],
-                ':monto' => (int)($data['monto_cents'] ?? 0),
-                ':estado' => $data['estado'] ?? 'pendiente',
-                ':concepto' => $data['concepto'] ?? null,
-                ':cb' => $createdBy,
-            ]);
-            $id = (int)$pdo->lastInsertId();
-
-            $stp = $pdo->prepare('
-                INSERT INTO orden_pago_pagos (orden_pago_id, forma_pago, cheque_id, banco_cuenta_id, monto_cents)
-                VALUES (:oid, :forma, :chq, :banco, :monto)
-            ');
-            foreach ($pagos as $p) {
-                $stp->execute([
-                    ':oid' => $id,
-                    ':forma' => $p['forma_pago'],
-                    ':chq' => $p['cheque_id'] ?? null,
-                    ':banco' => $p['banco_cuenta_id'] ?? null,
-                    ':monto' => (int)($p['monto_cents'] ?? 0),
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $pdo->beginTransaction();
+            try {
+                $st = $pdo->prepare('
+                    INSERT INTO ordenes_pago (codigo, proveedor_id, proveedor_nombre, fecha, monto_cents, estado, concepto, created_by, created_at, updated_at)
+                    VALUES (:codigo, :prov_id, :prov_nombre, :fecha, :monto, :estado, :concepto, :cb, NOW(), NOW())
+                ');
+                $st->execute([
+                    ':codigo' => $data['codigo'],
+                    ':prov_id' => $data['proveedor_id'],
+                    ':prov_nombre' => $data['proveedor_nombre'],
+                    ':fecha' => $data['fecha'],
+                    ':monto' => (int)($data['monto_cents'] ?? 0),
+                    ':estado' => $data['estado'] ?? 'pendiente',
+                    ':concepto' => $data['concepto'] ?? null,
+                    ':cb' => $createdBy,
                 ]);
-            }
+                $id = (int)$pdo->lastInsertId();
 
-            $pdo->commit();
-            return $id;
-        } catch (\Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
+                $stp = $pdo->prepare('
+                    INSERT INTO orden_pago_pagos (orden_pago_id, forma_pago, cheque_id, banco_cuenta_id, monto_cents)
+                    VALUES (:oid, :forma, :chq, :banco, :monto)
+                ');
+                foreach ($pagos as $p) {
+                    $stp->execute([
+                        ':oid' => $id,
+                        ':forma' => $p['forma_pago'],
+                        ':chq' => $p['cheque_id'] ?? null,
+                        ':banco' => $p['banco_cuenta_id'] ?? null,
+                        ':monto' => (int)($p['monto_cents'] ?? 0),
+                    ]);
+                }
+
+                $pdo->commit();
+                return $id;
+            } catch (\PDOException $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                $error = strtolower((string)($e->errorInfo[2] ?? $e->getMessage()));
+                $duplicateCode = (int)($e->errorInfo[1] ?? 0) === 1062 && str_contains($error, 'codigo');
+                if (!$duplicateCode || $attempt >= 2) throw $e;
+                $data['codigo'] = $this->nextCodigo();
+            } catch (\Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
         }
+        throw new \RuntimeException('No se pudo asignar un código único a la orden de pago.');
     }
 
     public function updateEstado(int $id, string $estado): void

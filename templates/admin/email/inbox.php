@@ -109,7 +109,10 @@ $folderName = static function (int $id) use ($folders): string {
                         <strong class="text-truncate"><?= htmlspecialchars($e['from_name'] ?: $e['from']) ?></strong>
                         <small class="text-muted flex-shrink-0 ms-2"><?= htmlspecialchars((string)($e['date'])) ?></small>
                     </div>
-                    <div class="text-truncate small fw-semibold"><?= htmlspecialchars(mb_substr((string)($e['subject']), 0, 80)) ?></div>
+                    <div class="text-truncate small fw-semibold">
+                        <?= htmlspecialchars(mb_substr((string)($e['subject']), 0, 80)) ?>
+                        <?php if (!empty($e['answered'])): ?><span class="badge bg-success ms-1"><i class="bi bi-reply-fill"></i> Respondido</span><?php endif; ?>
+                    </div>
                     <div class="text-truncate text-muted small"><?= htmlspecialchars((string)($e['body_preview'] ?: 'Abrir para ver el contenido')) ?></div>
                     <?php if ($fid > 0): ?>
                         <div class="mt-1"><span class="badge bg-info"><i class="bi bi-folder"></i> <?= htmlspecialchars($folderName($fid)) ?></span></div>

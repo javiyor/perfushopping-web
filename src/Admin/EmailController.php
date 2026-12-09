@@ -432,6 +432,7 @@ final class EmailController
                                 'subject' => $this->decodeHeader((string)($header->subject ?? '(sin asunto)')),
                                 'date' => (string)($header->date ?? ''),
                                 'message_id' => self::normalizeMessageId((string)($header->message_id ?? '')),
+                                'answered' => !empty($header->answered),
                                 'body_preview' => '',
                             ];
                         }
@@ -853,9 +854,11 @@ final class EmailController
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'No se pudo conectar al servidor IMAP para responder.'];
             Response::redirect('/admin/email/' . $msgno);
         }
+        $originalUid = 0;
         try {
             $header = @imap_headerinfo($mbox, $msgno);
             if (!$header) throw new \RuntimeException('No se encontró el mensaje original.');
+            $originalUid = (int)@imap_uid($mbox, $msgno);
             $to = isset($header->from[0])
                 ? trim((string)($header->from[0]->mailbox ?? '') . '@' . trim((string)($header->from[0]->host ?? ''), '@'), '@')
                 : '';
@@ -877,6 +880,13 @@ final class EmailController
             }
             $branding = $this->logoCorreo();
             (new \Perfushopping\Web\Infra\SmtpMailer())->send($to, $subject, $this->correoHtmlConLogo($safeHtml, $branding), $plain, $branding['attachments'] ?? [], $threadHeaders);
+            if ($originalUid > 0) {
+                $flagBox = $this->conectar();
+                if ($flagBox) {
+                    @imap_setflag_full($flagBox, (string)$originalUid, '\\Answered', ST_UID);
+                    @imap_close($flagBox);
+                }
+            }
             $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Respuesta enviada a ' . $to . '.'];
         } catch (\Throwable $e) {
             if (isset($mbox) && $mbox instanceof \IMAP\Connection) @imap_close($mbox);

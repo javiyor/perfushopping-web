@@ -140,6 +140,15 @@ final class ProveedorCtaCteController
         $movimientos = $repo->movimientos($proveedorId, $q);
         $saldo = $repo->saldoActual($proveedorId);
         $comprobantes = $proveedorId !== null ? $repo->comprobantesConPlazo($proveedorId) : [];
+        if ($proveedorId !== null) {
+            // Use the same pending amounts as the document detail, including
+            // payments and credit applications, rather than the raw ledger balance.
+            $saldo = 0;
+            foreach ($comprobantes as $comprobante) {
+                $pendienteCents = (int)round((float)($comprobante['pendiente'] ?? 0) * 100);
+                $saldo += !empty($comprobante['es_credito']) ? -$pendienteCents : $pendienteCents;
+            }
+        }
         $vencidoBrutoCents = array_sum(array_column($comprobantes, 'vencido_cents'));
         $resumenVencido = $proveedorId !== null ? ($repo->resumenVencidoPorProveedor([$proveedorId])[$proveedorId] ?? []) : [];
         $creditoPendienteCents = (int)($resumenVencido['credito_pendiente_cents'] ?? 0);
