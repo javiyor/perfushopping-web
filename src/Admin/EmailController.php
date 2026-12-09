@@ -383,6 +383,9 @@ final class EmailController
         $emails = [];
         $error = null;
         $folderFilter = (int)($_GET['folder'] ?? 0);
+        $q = trim((string)($_GET['q'] ?? ''));
+        if (function_exists('mb_substr')) $q = mb_substr($q, 0, 100);
+        else $q = substr($q, 0, 100);
 
         $folderRepo = new EmailFolderRepo();
         $folders = [];
@@ -401,26 +404,37 @@ final class EmailController
                     $error = 'No se pudo conectar al servidor IMAP. Verificá las credenciales en .env.';
                 } else {
                     $num = imap_num_msg($mbox);
-                    for ($i = $num; $i >= max(1, $num - 49); $i--) {
-                        $header = @imap_headerinfo($mbox, $i);
-                        if (!$header) {
-                            continue;
+                    if ($num > 0) {
+                        if ($q !== '') {
+                            $term = str_replace(['\\', '"'], ['\\\\', '\\"'], $q);
+                            $messageNumbers = @imap_search($mbox, 'OR FROM "' . $term . '" SUBJECT "' . $term . '"') ?: [];
+                            rsort($messageNumbers, SORT_NUMERIC);
+                            $messageNumbers = array_slice($messageNumbers, 0, 50);
+                            $overview = $messageNumbers ? (@imap_fetch_overview($mbox, implode(',', $messageNumbers)) ?: []) : [];
+                        } else {
+                            $desde = max(1, $num - 49);
+                            $overview = @imap_fetch_overview($mbox, $desde . ':' . $num) ?: [];
                         }
-                        $from = isset($header->from[0])
-                            ? trim((string)($header->from[0]->mailbox ?? '') . '@' . trim((string)($header->from[0]->host ?? ''), '@'))
-                            : '';
-                        $from = trim($from, '@');
-                        $content = $this->fetchContent($mbox, $i);
-                        $messageId = self::normalizeMessageId((string)($header->message_id ?? ''));
-                        $emails[] = [
-                            'uid' => $i,
-                            'from' => $from,
-                            'from_name' => $this->decodeHeader((string)($header->from[0]->personal ?? '')),
-                            'subject' => $this->decodeHeader((string)($header->subject ?? '(sin asunto)')),
-                            'date' => (string)($header->date ?? ''),
-                            'message_id' => $messageId,
-                            'body_preview' => $this->previewText($content['plain'], $content['html']),
-                        ];
+                        usort($overview, static fn($a, $b): int => (int)($b->msgno ?? 0) <=> (int)($a->msgno ?? 0));
+                        foreach ($overview as $header) {
+                            $msgno = (int)($header->msgno ?? 0);
+                            if ($msgno <= 0) continue;
+                            $addresses = @imap_rfc822_parse_adrlist((string)($header->from ?? ''), '') ?: [];
+                            $address = $addresses[0] ?? null;
+                            $from = is_object($address)
+                                ? trim((string)($address->mailbox ?? '') . '@' . trim((string)($address->host ?? ''), '@'), '@')
+                                : '';
+                            $emails[] = [
+                                'uid' => $msgno,
+                                'imap_uid' => (int)($header->uid ?? @imap_uid($mbox, $msgno)),
+                                'from' => $from,
+                                'from_name' => is_object($address) ? $this->decodeHeader((string)($address->personal ?? '')) : '',
+                                'subject' => $this->decodeHeader((string)($header->subject ?? '(sin asunto)')),
+                                'date' => (string)($header->date ?? ''),
+                                'message_id' => self::normalizeMessageId((string)($header->message_id ?? '')),
+                                'body_preview' => '',
+                            ];
+                        }
                     }
                     imap_close($mbox);
                 }
@@ -455,6 +469,7 @@ final class EmailController
             'counts' => $counts,
             'labels' => $labels,
             'folderFilter' => $folderFilter,
+            'q' => $q,
             'csrf' => Csrf::token(),
             'pageTitle' => 'Bandeja de entrada',
         ]);
@@ -1042,26 +1057,23 @@ final class EmailController
     {
         (new AdminAuthService())->requirePermiso('clientes');
         Csrf::check($_POST['_csrf'] ?? null);
-        $msgnos = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['msgnos'] ?? [])))));
+        $uids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['uids'] ?? [])), static fn(int $uid): bool => $uid > 0)));
         $n = 0;
-        if ($msgnos && function_exists('imap_open')) {
+        if ($uids && function_exists('imap_open')) {
             try {
                 $mbox = $this->conectar();
                 if ($mbox) {
                     $repo = new EmailFolderRepo();
-                    foreach ($msgnos as $msgno) {
-                        if ($msgno <= 0) {
-                            continue;
-                        }
+                    foreach ($uids as $uid) {
+                        $msgno = @imap_msgno($mbox, $uid);
+                        if ($msgno <= 0) continue;
                         $header = @imap_headerinfo($mbox, $msgno);
-                        if ($header) {
-                            $mid = self::normalizeMessageId((string)($header->message_id ?? ''));
-                            if ($mid !== '') {
-                                $repo->unassign($mid);
-                            }
-                        }
-                        if (@imap_delete($mbox, $msgno)) {
+                        if (@imap_delete($mbox, (string)$uid, FT_UID)) {
                             $n++;
+                            if ($header) {
+                                $mid = self::normalizeMessageId((string)($header->message_id ?? ''));
+                                if ($mid !== '') $repo->unassign($mid);
+                            }
                         }
                     }
                     @imap_expunge($mbox);

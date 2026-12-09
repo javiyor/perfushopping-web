@@ -5,6 +5,7 @@ $folders = $folders ?? [];
 $counts = $counts ?? [];
 $labels = $labels ?? [];
 $folderFilter = (int)($folderFilter ?? 0);
+$q = (string)($q ?? '');
 $csrf = (string)($csrf ?? '');
 $folderName = static function (int $id) use ($folders): string {
     foreach ($folders as $f) {
@@ -62,6 +63,15 @@ $folderName = static function (int $id) use ($folders): string {
     </li>
 </ul>
 
+<form method="get" action="/admin/email" class="card shadow-sm mb-3">
+    <div class="card-body py-2 d-flex gap-2">
+        <?php if ($folderFilter > 0): ?><input type="hidden" name="folder" value="<?= $folderFilter ?>" /><?php endif; ?>
+        <input class="form-control form-control-sm" type="search" name="q" value="<?= htmlspecialchars($q) ?>" maxlength="100" placeholder="Buscar por remitente o asunto..." />
+        <button class="btn btn-accent btn-sm" type="submit"><i class="bi bi-search"></i> Buscar</button>
+        <?php if ($q !== ''): ?><a class="btn btn-outline-secondary btn-sm" href="/admin/email<?= $folderFilter > 0 ? '?folder=' . $folderFilter : '' ?>">Limpiar</a><?php endif; ?>
+    </div>
+</form>
+
 <?php if ($emails): ?>
 <div class="card shadow-sm mb-2">
     <div class="card-body py-2 d-flex gap-2 align-items-center flex-wrap">
@@ -87,7 +97,7 @@ $folderName = static function (int $id) use ($folders): string {
             $fid = (int)($labels[$mid] ?? 0);
         ?>
         <div class="list-group-item d-flex gap-2 align-items-start py-3">
-            <input type="checkbox" class="mail-check mt-2" value="<?= htmlspecialchars($mid) ?>" data-msgno="<?= (int)$e['uid'] ?>" title="Seleccionar" />
+            <input type="checkbox" class="mail-check mt-2" value="<?= htmlspecialchars($mid) ?>" data-imap-uid="<?= (int)($e['imap_uid'] ?? 0) ?>" title="Seleccionar" />
             <a href="/admin/email/<?= (int)$e['uid'] ?>" class="d-flex gap-3 align-items-start flex-grow-1 min-w-0 text-decoration-none text-body">
                 <div class="flex-shrink-0">
                     <div class="rounded-circle bg-accent text-white d-flex align-items-center justify-content-center" style="width:40px;height:40px;font-weight:700;font-size:14px">
@@ -100,7 +110,7 @@ $folderName = static function (int $id) use ($folders): string {
                         <small class="text-muted flex-shrink-0 ms-2"><?= htmlspecialchars((string)($e['date'])) ?></small>
                     </div>
                     <div class="text-truncate small fw-semibold"><?= htmlspecialchars(mb_substr((string)($e['subject']), 0, 80)) ?></div>
-                    <div class="text-truncate text-muted small"><?= htmlspecialchars((string)($e['body_preview'])) ?></div>
+                    <div class="text-truncate text-muted small"><?= htmlspecialchars((string)($e['body_preview'] ?: 'Abrir para ver el contenido')) ?></div>
                     <?php if ($fid > 0): ?>
                         <div class="mt-1"><span class="badge bg-info"><i class="bi bi-folder"></i> <?= htmlspecialchars($folderName($fid)) ?></span></div>
                     <?php endif; ?>
@@ -127,7 +137,7 @@ $folderName = static function (int $id) use ($folders): string {
     </div>
 </div>
 <?php elseif (!$error): ?>
-    <div class="alert alert-info">Bandeja de entrada vacía.</div>
+    <div class="alert alert-info"><?= $q !== '' ? 'No se encontraron correos para esa búsqueda.' : 'Bandeja de entrada vacía.' ?></div>
 <?php endif; ?>
 <script>
 (function() {
@@ -180,9 +190,9 @@ function moverSeleccionados() {
     mailPost('/admin/email/mover-grupo', {'message_ids': sel, 'folder_id': fid});
 }
 function eliminarSeleccionados() {
-    var sel = checkedMails().map(function(c) { return c.getAttribute('data-msgno'); }).filter(function(v) { return v && v !== '0'; });
+    var sel = checkedMails().map(function(c) { return c.getAttribute('data-imap-uid'); }).filter(function(v) { return v && v !== '0'; });
     if (sel.length === 0) { alert('Seleccioná al menos un mensaje.'); return; }
     if (!confirm('¿Eliminar ' + sel.length + ' mensaje(s) del servidor?')) return;
-    mailPost('/admin/email/eliminar', {'msgnos': sel});
+    mailPost('/admin/email/eliminar', {'uids': sel});
 }
 </script>
