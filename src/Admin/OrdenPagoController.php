@@ -89,6 +89,62 @@ final class OrdenPagoController
         ]);
     }
 
+    public function edit(array $params): void
+    {
+        $adminUser = (new AdminAuthService())->requirePermiso('pagos_proveedores');
+        $id = (int)($params['id'] ?? 0);
+        $repo = new OrdenPagoRepo();
+        $orden = $id > 0 ? $repo->findById($id) : null;
+        if (!$orden || ($orden['estado'] ?? '') === 'anulada') {
+            $_SESSION['admin_flash'] = ['type' => 'warning', 'text' => 'No se encontró una orden editable.'];
+            Response::redirect('/admin/ordenes-pago');
+        }
+
+        $pagos = $repo->pagos($id);
+        $chequesRepo = new ChequeRepo();
+        $chequesTerceros = $chequesRepo->disponiblesTerceros();
+        $tercerosIncluidos = array_fill_keys(array_map('intval', array_column($chequesTerceros, 'id')), true);
+        $pagosFormulario = [];
+        foreach ($pagos as $pago) {
+            $chequeId = (int)($pago['cheque_id'] ?? 0);
+            if (($pago['forma_pago'] ?? '') === 'cheque_tercero' && $chequeId > 0 && !isset($tercerosIncluidos[$chequeId])) {
+                $cheque = $chequesRepo->findById($chequeId);
+                if ($cheque && ($cheque['tipo'] ?? '') === 'tercero') {
+                    $chequesTerceros[] = $cheque;
+                    $tercerosIncluidos[$chequeId] = true;
+                }
+            }
+            $pagosFormulario[] = [
+                'forma_pago' => (string)($pago['forma_pago'] ?? 'efectivo'),
+                'monto' => number_format((int)($pago['monto_cents'] ?? 0) / 100, 2, '.', ''),
+                'banco_cuenta_id' => (int)($pago['banco_cuenta_id'] ?? 0),
+                'cheque_id' => $chequeId,
+                'cheque_banco_cuenta_id' => (int)($pago['cheque_banco_cuenta_id'] ?? 0),
+                'numero_cheque' => (string)($pago['numero_cheque'] ?? ''),
+                'cheque_fecha_vencimiento' => substr((string)($pago['cheque_fecha_vencimiento'] ?? ''), 0, 10),
+            ];
+        }
+        $comprasAsignadas = $repo->asignacionesCompras($id);
+        $ajustesAsignados = $repo->asignacionesAjustes($id);
+
+        echo View::adminPage('admin/ordenes-pago/form.php', [
+            'adminUser' => $adminUser,
+            'orden' => $orden,
+            'pagos' => $pagos,
+            'pagosFormulario' => $pagosFormulario,
+            'bancos' => (new BancoCuentaRepo())->findAll(false),
+            'chequesTerceros' => $chequesTerceros,
+            'proveedorId' => (int)($orden['proveedor_id'] ?? 0),
+            'proveedorNombre' => (string)($orden['proveedor_nombre'] ?? ''),
+            'monto' => (int)($orden['monto_cents'] ?? 0) / 100,
+            'comprobantesLabel' => '',
+            'compraIds' => implode(',', array_map(static fn(array $a): int => (int)$a['factura_compra_id'], $comprasAsignadas)),
+            'ajusteIds' => implode(',', array_map(static fn(array $a): int => (int)$a['movimiento_id'], $ajustesAsignados)),
+            'csrf' => Csrf::token(),
+            'pageTitle' => 'Editar OP ' . ($orden['codigo'] ?? ''),
+        ]);
+    }
+
     public function store(array $params): void
     {
         $auth = new AdminAuthService();
@@ -303,6 +359,318 @@ final class OrdenPagoController
         Response::redirect('/admin/ordenes-pago/' . $id);
     }
 
+    public function update(array $params): void
+    {
+        $adminUser = (new AdminAuthService())->requirePermiso('pagos_proveedores');
+        Csrf::check($_POST['_csrf'] ?? null);
+        $id = (int)($_POST['id'] ?? 0);
+        $repo = new OrdenPagoRepo();
+        $orden = $id > 0 ? $repo->findById($id) : null;
+        if (!$orden || ($orden['estado'] ?? '') === 'anulada') {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'No se encontró una orden editable.'];
+            Response::redirect('/admin/ordenes-pago');
+            return;
+        }
+        $back = '/admin/ordenes-pago/' . $id . '/editar';
+        $fallar = static function (string $text) use ($back): void {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $text];
+            Response::redirect($back);
+        };
+
+        $proveedorNombre = trim((string)($_POST['proveedor_nombre'] ?? ''));
+        $proveedorId = (int)($_POST['proveedor_id'] ?? 0) ?: null;
+        $fecha = trim((string)($_POST['fecha'] ?? ''));
+        $concepto = trim((string)($_POST['concepto'] ?? ''));
+        if ($proveedorNombre === '' || !$this->fechaValida($fecha)) {
+            $fallar('Completá un proveedor y una fecha válida.');
+            return;
+        }
+        if ($proveedorId !== null) {
+            $stProv = Db::pdo()->prepare('SELECT razon FROM proveedo WHERE idprovee=:id LIMIT 1');
+            $stProv->execute([':id' => $proveedorId]);
+            if ($stProv->fetchColumn() === false) {
+                $fallar('El proveedor seleccionado no existe.');
+                return;
+            }
+        }
+
+        $formas = $_POST['forma_pago'] ?? [];
+        $montos = $_POST['pago_monto_cents'] ?? [];
+        if (!is_array($formas) || !is_array($montos) || !$formas) {
+            $fallar('Agregá al menos un medio de pago.');
+            return;
+        }
+
+        $oldPagos = $repo->pagos($id);
+        $oldOwnCheques = [];
+        $oldThirdCheques = [];
+        foreach ($oldPagos as $oldPago) {
+            $oldChequeId = (int)($oldPago['cheque_id'] ?? 0);
+            if ($oldChequeId <= 0) continue;
+            if (($oldPago['forma_pago'] ?? '') === 'cheque_propio') $oldOwnCheques[$oldChequeId] = $oldPago;
+            if (($oldPago['forma_pago'] ?? '') === 'cheque_tercero') $oldThirdCheques[$oldChequeId] = $oldPago;
+        }
+
+        $chequeRepo = new ChequeRepo();
+        $bancoRepo = new BancoCuentaRepo();
+        $pagos = [];
+        $totalCents = 0;
+        $ownChequeIds = [];
+        $thirdChequeIds = [];
+        $validForms = ['efectivo', 'transferencia', 'cheque_propio', 'cheque_tercero'];
+        foreach ($formas as $idx => $forma) {
+            $forma = trim((string)$forma);
+            $rawMonto = str_replace(',', '.', trim((string)($montos[$idx] ?? '')));
+            if (!in_array($forma, $validForms, true) || $rawMonto === '' || !is_numeric($rawMonto)) {
+                $fallar('Revisá las formas de pago y sus importes.');
+                return;
+            }
+            $montoCents = (int)round((float)$rawMonto * 100);
+            if ($montoCents <= 0) {
+                $fallar('Cada medio de pago debe tener un importe mayor a cero.');
+                return;
+            }
+
+            $pago = ['forma_pago' => $forma, 'monto_cents' => $montoCents, 'cheque_id' => null, 'banco_cuenta_id' => null];
+            if ($forma === 'transferencia') {
+                $bankId = (int)($_POST['pago_banco_transfer_id'][$idx] ?? 0);
+                if ($bankId <= 0 || !$bancoRepo->findById($bankId)) {
+                    $fallar('Seleccioná una cuenta bancaria válida para cada transferencia.');
+                    return;
+                }
+                $pago['banco_cuenta_id'] = $bankId;
+            } elseif ($forma === 'cheque_propio') {
+                $bankId = (int)($_POST['pago_banco_cuenta_id'][$idx] ?? 0);
+                if ($bankId > 0 && !$bancoRepo->findById($bankId)) {
+                    $fallar('La cuenta bancaria del cheque propio no existe.');
+                    return;
+                }
+                $oldChequeId = (int)($_POST['pago_cheque_propio_id'][$idx] ?? 0);
+                $chequeLocked = false;
+                if ($oldChequeId > 0) {
+                    if (!isset($oldOwnCheques[$oldChequeId]) || isset($ownChequeIds[$oldChequeId])) {
+                        $fallar('La selección de cheques propios no es válida.');
+                        return;
+                    }
+                    $ownChequeIds[$oldChequeId] = true;
+                    $cheque = $chequeRepo->findById($oldChequeId);
+                    if (!$cheque || ($cheque['tipo'] ?? '') !== 'propio') {
+                        $fallar('No se encontró el cheque propio asociado a la orden.');
+                        return;
+                    }
+                    $chequeLocked = ($cheque['estado'] ?? '') !== 'emitido';
+                }
+                $vencimiento = trim((string)($_POST['pago_fecha_vencimiento'][$idx] ?? ''));
+                if ($vencimiento !== '' && !$this->fechaValida($vencimiento)) {
+                    $fallar('La fecha de vencimiento del cheque no es válida.');
+                    return;
+                }
+                $pago['cheque_id'] = $oldChequeId ?: null;
+                $pago['cheque_data'] = [
+                    'banco_cuenta_id' => $bankId ?: null,
+                    'numero_cheque' => trim((string)($_POST['pago_numero_cheque'][$idx] ?? '')),
+                    'fecha_vencimiento' => $vencimiento !== '' ? $vencimiento : null,
+                    'locked' => $chequeLocked,
+                ];
+                if ($chequeLocked) {
+                    $actual = $chequeRepo->findById($oldChequeId);
+                    if ((int)($actual['monto_cents'] ?? 0) !== $montoCents
+                        || (int)($actual['banco_cuenta_id'] ?? 0) !== $bankId
+                        || (string)($actual['numero_cheque'] ?? '') !== $pago['cheque_data']['numero_cheque']
+                        || substr((string)($actual['fecha_vencimiento'] ?? ''), 0, 10) !== (string)($pago['cheque_data']['fecha_vencimiento'] ?? '')
+                        || substr((string)($actual['fecha_emision'] ?? ''), 0, 10) !== $fecha
+                        || (string)($actual['titular'] ?? '') !== $proveedorNombre) {
+                        $fallar('El cheque propio ya fue procesado; no se pueden cambiar sus datos o los del titular.');
+                        return;
+                    }
+                }
+            } elseif ($forma === 'cheque_tercero') {
+                $chequeId = (int)($_POST['pago_cheque_tercero_id'][$idx] ?? 0);
+                if ($chequeId <= 0 || isset($thirdChequeIds[$chequeId])) {
+                    $fallar('Seleccioná cheques de terceros distintos y válidos.');
+                    return;
+                }
+                $cheque = $chequeRepo->findById($chequeId);
+                $eraDeEstaOrden = isset($oldThirdCheques[$chequeId]);
+                $estadoCheque = (string)($cheque['estado'] ?? '');
+                $chequeReentregar = $eraDeEstaOrden && $estadoCheque === 'en_cartera';
+                $chequeLocked = $eraDeEstaOrden && !in_array($estadoCheque, ['entregado', 'en_cartera'], true);
+                $estadoValido = $eraDeEstaOrden
+                    ? in_array($estadoCheque, ['entregado', 'en_cartera', 'depositado', 'cobrado', 'acreditado', 'compensado'], true)
+                    : $estadoCheque === 'en_cartera';
+                if (!$cheque || ($cheque['tipo'] ?? '') !== 'tercero' || !$estadoValido
+                    || ($chequeLocked && (int)($oldThirdCheques[$chequeId]['monto_cents'] ?? 0) !== $montoCents)) {
+                    $fallar('Alguno de los cheques de terceros ya no está disponible para esta orden.');
+                    return;
+                }
+                $thirdChequeIds[$chequeId] = true;
+                $pago['cheque_id'] = $chequeId;
+                $pago['cheque_locked'] = $chequeLocked;
+                $pago['cheque_reentregar'] = $chequeReentregar;
+            }
+            $pagos[] = $pago;
+            $totalCents += $montoCents;
+        }
+        if (!$pagos) {
+            $fallar('Agregá al menos un medio de pago válido.');
+            return;
+        }
+
+        $comprasAsignadas = $repo->asignacionesCompras($id);
+        $ajustesAsignados = $repo->asignacionesAjustes($id);
+        $totalAsignado = array_sum(array_map(static fn(array $a): int => (int)$a['monto_cents'], $comprasAsignadas))
+            + array_sum(array_map(static fn(array $a): int => (int)$a['monto_cents'], $ajustesAsignados));
+        if ($totalCents < $totalAsignado) {
+            $fallar('El total no puede ser menor a los importes ya asignados a comprobantes y ajustes.');
+            return;
+        }
+        $providerChanged = (int)($orden['proveedor_id'] ?? 0) !== (int)($proveedorId ?? 0);
+        if ($providerChanged && ($comprasAsignadas || $ajustesAsignados)) {
+            $newProvider = (int)($proveedorId ?? 0);
+            if ($newProvider <= 0) {
+                $fallar('No se puede quitar el proveedor porque la orden tiene comprobantes o ajustes asignados.');
+                return;
+            }
+            foreach ($comprasAsignadas as $asignacion) {
+                $st = Db::pdo()->prepare('SELECT idprovee FROM factura_compra WHERE id=:id LIMIT 1');
+                $st->execute([':id' => (int)$asignacion['factura_compra_id']]);
+                if ((int)$st->fetchColumn() !== $newProvider) {
+                    $fallar('El proveedor no puede cambiar porque hay comprobantes asignados de otro proveedor.');
+                    return;
+                }
+            }
+            foreach ($ajustesAsignados as $asignacion) {
+                $st = Db::pdo()->prepare('SELECT proveedor_id FROM ctacte_proveedor_movimientos WHERE id=:id LIMIT 1');
+                $st->execute([':id' => (int)$asignacion['movimiento_id']]);
+                if ((int)$st->fetchColumn() !== $newProvider) {
+                    $fallar('El proveedor no puede cambiar porque hay ajustes asignados de otro proveedor.');
+                    return;
+                }
+            }
+        }
+
+        $ctacteRepo = new CtaCteProveedorRepo();
+        $creditoAplicado = $ctacteRepo->creditoAplicadoOrdenPago($id);
+        if ($totalCents < $creditoAplicado) {
+            $fallar('El total no puede ser menor a los créditos de esta orden que ya fueron imputados.');
+            return;
+        }
+        if ($providerChanged && $creditoAplicado > 0) {
+            $fallar('No se puede cambiar el proveedor porque ya se imputó un crédito de esta orden.');
+            return;
+        }
+
+        $thirdToRelease = array_diff_key($oldThirdCheques, $thirdChequeIds);
+        foreach ($thirdToRelease as $chequeId => $_) {
+            $cheque = $chequeRepo->findById((int)$chequeId);
+            if (!$cheque || !in_array(($cheque['estado'] ?? ''), ['entregado', 'en_cartera'], true)) {
+                $fallar('No se puede quitar un cheque de terceros que ya fue procesado.');
+                return;
+            }
+        }
+        foreach (array_diff_key($oldOwnCheques, $ownChequeIds) as $chequeId => $_) {
+            $cheque = $chequeRepo->findById((int)$chequeId);
+            if (!$cheque || ($cheque['estado'] ?? '') !== 'emitido') {
+                $fallar('No se puede quitar un cheque propio que ya fue procesado.');
+                return;
+            }
+            $st = Db::pdo()->prepare('SELECT COUNT(*) FROM orden_pago_pagos WHERE cheque_id=:id AND orden_pago_id<>:op');
+            $st->execute([':id' => (int)$chequeId, ':op' => $id]);
+            if ((int)$st->fetchColumn() > 0) {
+                $fallar('El cheque propio está asociado a otra orden de pago.');
+                return;
+            }
+        }
+
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $pagosGuardados = [];
+            foreach ($pagos as $pago) {
+                $chequeId = (int)($pago['cheque_id'] ?? 0);
+                if ($pago['forma_pago'] === 'cheque_propio') {
+                    $chequeData = [
+                        'tipo' => 'propio',
+                        'estado' => 'emitido',
+                        'banco_emisor' => null,
+                        'numero_cheque' => $pago['cheque_data']['numero_cheque'],
+                        'titular' => $proveedorNombre,
+                        'monto_cents' => $pago['monto_cents'],
+                        'fecha_emision' => $fecha,
+                        'fecha_vencimiento' => $pago['cheque_data']['fecha_vencimiento'],
+                        'banco_cuenta_id' => $pago['cheque_data']['banco_cuenta_id'],
+                        'concepto' => 'OP a ' . $proveedorNombre,
+                    ];
+                    if ($chequeId > 0 && empty($pago['cheque_data']['locked'])) {
+                        $cuentaBanco = (int)($pago['cheque_data']['banco_cuenta_id'] ?? 0) > 0
+                            ? $bancoRepo->findById((int)$pago['cheque_data']['banco_cuenta_id']) : null;
+                        $chequeData['banco_emisor'] = trim((string)($cuentaBanco['banco'] ?? '')) ?: null;
+                        $chequeRepo->updateDatos($chequeId, $chequeData);
+                    } else {
+                        $cuentaBanco = (int)($pago['cheque_data']['banco_cuenta_id'] ?? 0) > 0
+                            ? $bancoRepo->findById((int)$pago['cheque_data']['banco_cuenta_id']) : null;
+                        $chequeData['banco_emisor'] = trim((string)($cuentaBanco['banco'] ?? '')) ?: null;
+                        $chequeId = $chequeRepo->create($chequeData, (int)$adminUser['id']);
+                        $chequeRepo->agregarMovimiento($chequeId, 'emitido', null, null, 'Emitido para OP', (int)$adminUser['id']);
+                    }
+                } elseif ($pago['forma_pago'] === 'cheque_tercero'
+                    && (!isset($oldThirdCheques[$chequeId]) || !empty($pago['cheque_reentregar']))) {
+                    $chequeRepo->updateEstado($chequeId, 'entregado');
+                    $chequeRepo->agregarMovimiento($chequeId, 'entregado', 'op', $id, 'Entregado en OP ' . ($orden['codigo'] ?? ''), (int)$adminUser['id']);
+                }
+                $pagosGuardados[] = [
+                    'forma_pago' => $pago['forma_pago'],
+                    'cheque_id' => $chequeId > 0 ? $chequeId : null,
+                    'banco_cuenta_id' => $pago['banco_cuenta_id'],
+                    'monto_cents' => $pago['monto_cents'],
+                ];
+            }
+
+            foreach ($thirdToRelease as $chequeId => $_) {
+                $cheque = $chequeRepo->findById((int)$chequeId);
+                if (($cheque['estado'] ?? '') === 'entregado') {
+                    $chequeRepo->updateEstado((int)$chequeId, 'en_cartera');
+                    $chequeRepo->agregarMovimiento((int)$chequeId, 'en_cartera', 'op', $id, 'Devuelto a cartera por edición de OP ' . ($orden['codigo'] ?? ''), (int)$adminUser['id']);
+                }
+            }
+
+            $repo->updateDatos($id, [
+                'proveedor_id' => $proveedorId,
+                'proveedor_nombre' => $proveedorNombre,
+                'fecha' => $fecha,
+                'monto_cents' => $totalCents,
+                'concepto' => $concepto,
+            ], $pagosGuardados);
+            foreach (array_diff_key($oldOwnCheques, $ownChequeIds) as $chequeId => $_) {
+                $chequeRepo->delete((int)$chequeId);
+            }
+
+            $bancoMovRepo = new \Perfushopping\Web\Repo\BancoMovimientoRepo();
+            $bancoMovRepo->deleteByOrigen('orden_pago', $id);
+            foreach ($pagosGuardados as $pagoGuardado) {
+                if (($pagoGuardado['forma_pago'] ?? '') !== 'transferencia' || (int)($pagoGuardado['banco_cuenta_id'] ?? 0) <= 0) continue;
+                $bancoMovRepo->create(
+                    (int)$pagoGuardado['banco_cuenta_id'],
+                    'debito',
+                    'orden_pago',
+                    $id,
+                    'Transferencia OP ' . ($orden['codigo'] ?? '') . ' a ' . $proveedorNombre,
+                    (int)$pagoGuardado['monto_cents'],
+                    $fecha,
+                    (int)$adminUser['id']
+                );
+            }
+            $ctacteRepo->actualizarCreditoOrdenPago($id, $proveedorId, $proveedorNombre, $totalCents, 'Pago OP ' . ($orden['codigo'] ?? ''), (int)$adminUser['id']);
+            $pdo->commit();
+            $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Orden de pago actualizada.'];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('OrdenPagoController::update: ' . $e->getMessage());
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'No se pudo actualizar la orden de pago: ' . $e->getMessage()];
+        }
+        Response::redirect('/admin/ordenes-pago/' . $id);
+    }
+
     public function show(array $params): void
     {
         $auth = new AdminAuthService();
@@ -392,5 +760,12 @@ final class OrdenPagoController
         $movs = $ctacteRepo->movimientos($proveedorId ?: null, '', 20);
 
         Response::json(['saldo_cents' => $saldo, 'movimientos' => $movs]);
+    }
+
+    private function fechaValida(string $fecha): bool
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) return false;
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+        return $date !== false && $date->format('Y-m-d') === $fecha;
     }
 }

@@ -50,7 +50,7 @@ $estadosFiltro = ['' => 'Todos', 'pendiente' => 'Pendiente', 'pagada' => 'Pagada
                     <th class="text-end">Total</th>
                     <th>Estado</th>
                     <th>Creado por</th>
-                    <th style="width:50px"></th>
+                    <th style="width:90px"></th>
                 </tr>
             </thead>
             <tbody>
@@ -68,7 +68,12 @@ $estadosFiltro = ['' => 'Todos', 'pendiente' => 'Pendiente', 'pagada' => 'Pagada
                                 <span class="badge bg-<?= $badge[$o['estado'] ?? 'pendiente'] ?? 'secondary' ?>"><?= htmlspecialchars($o['estado'] ?? 'pendiente') ?></span>
                             </td>
                             <td class="small text-muted"><?= htmlspecialchars((string)($o['created_by_nombre'] ?? '-')) ?></td>
-                            <td><a class="btn btn-sm btn-outline-secondary" href="/admin/ordenes-pago/<?= (int)($o['id'] ?? 0) ?>"><i class="bi bi-eye"></i></a></td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-sm btn-outline-secondary" title="Ver orden" href="/admin/ordenes-pago/<?= (int)($o['id'] ?? 0) ?>"><i class="bi bi-eye"></i></a>
+                                <?php if (($o['estado'] ?? '') !== 'anulada'): ?>
+                                <a class="btn btn-sm btn-outline-primary" title="Editar orden" href="/admin/ordenes-pago/<?= (int)($o['id'] ?? 0) ?>/editar"><i class="bi bi-pencil"></i></a>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>

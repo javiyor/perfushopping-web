@@ -7,6 +7,12 @@ use Perfushopping\Web\Infra\Db;
 
 final class BancoMovimientoRepo
 {
+    public function deleteByOrigen(string $origen, int $origenId): void
+    {
+        Db::pdo()->prepare('DELETE FROM banco_movimientos WHERE origen=:origen AND origen_id=:id')
+            ->execute([':origen' => $origen, ':id' => $origenId]);
+    }
+
     public function create(int $bancoCuentaId, string $tipo, ?string $origen, ?int $origenId, string $concepto, int $montoCents, string $fecha, int $createdBy): int
     {
         $st = Db::pdo()->prepare('INSERT INTO banco_movimientos (banco_cuenta_id, tipo, origen, origen_id, concepto, monto_cents, fecha, created_by, created_at) VALUES (:banco, :tipo, :origen, :oid, :concepto, :monto, :fecha, :cb, NOW())');

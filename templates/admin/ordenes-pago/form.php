@@ -3,18 +3,20 @@ $orden = $orden ?? null;
 $pagos = $pagos ?? [];
 $bancos = $bancos ?? [];
 $csrfToken = $csrf ?? '';
+$editando = (bool)$orden;
 $formasPago = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'cheque_propio' => 'Cheque propio', 'cheque_tercero' => 'Cheque de tercero'];
 ?>
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
-        <h4 class="fw-bold mb-1">Nueva orden de pago</h4>
+        <h4 class="fw-bold mb-1"><?= $editando ? 'Editar orden de pago ' . htmlspecialchars((string)($orden['codigo'] ?? '')) : 'Nueva orden de pago' ?></h4>
         <p class="text-muted small">Pago a proveedor</p>
     </div>
     <a class="btn btn-outline-secondary btn-sm" href="/admin/ordenes-pago">Volver</a>
 </div>
 
-<form method="post" action="/admin/ordenes-pago/guardar" id="opForm">
+<form method="post" action="<?= $editando ? '/admin/ordenes-pago/editar/guardar' : '/admin/ordenes-pago/guardar' ?>" id="opForm">
     <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrfToken) ?>" />
+    <?php if ($editando): ?><input type="hidden" name="id" value="<?= (int)$orden['id'] ?>" /><?php endif; ?>
     <input type="hidden" name="compra_ids" value="<?= htmlspecialchars((string)($compraIds ?? ($_GET['compra_ids'] ?? ''))) ?>" />
     <input type="hidden" name="ajuste_ids" value="<?= htmlspecialchars((string)($ajusteIds ?? ($_GET['ajuste_ids'] ?? ''))) ?>" />
 
@@ -47,15 +49,15 @@ $formasPago = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'ch
                 <div class="card-body">
                     <div class="mb-2">
                         <label class="form-label small">Buscar proveedor</label>
-                        <input class="form-control form-control-sm" id="proveedorSearch" placeholder="Nombre, código o CUIT..." autocomplete="off" value="<?= htmlspecialchars((string)($proveedorNombre ?? '')) ?>" />
+                        <input class="form-control form-control-sm" id="proveedorSearch" placeholder="Nombre, código o CUIT..." autocomplete="off" value="<?= htmlspecialchars((string)($orden['proveedor_nombre'] ?? $proveedorNombre ?? '')) ?>" />
                         <div id="proveedorSuggestions" style="position:relative"></div>
                     </div>
                     <hr class="my-2" />
                     <div class="row g-2">
                         <div class="col-12">
                             <label class="form-label small">Razón social <span class="text-danger">*</span></label>
-                            <input class="form-control form-control-sm" name="proveedor_nombre" id="proveedorNombre" value="<?= htmlspecialchars((string)($proveedorNombre ?? '')) ?>" required />
-                            <input type="hidden" name="proveedor_id" id="proveedorId" value="<?= (int)($proveedorId ?? 0) ?>" />
+                            <input class="form-control form-control-sm" name="proveedor_nombre" id="proveedorNombre" value="<?= htmlspecialchars((string)($orden['proveedor_nombre'] ?? $proveedorNombre ?? '')) ?>" required />
+                            <input type="hidden" name="proveedor_id" id="proveedorId" value="<?= (int)($orden['proveedor_id'] ?? $proveedorId ?? 0) ?>" />
                         </div>
                     </div>
                 </div>
@@ -66,11 +68,11 @@ $formasPago = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'ch
                 <div class="card-body">
                     <div class="mb-2">
                         <label class="form-label small">Fecha</label>
-                        <input class="form-control form-control-sm" name="fecha" type="date" value="<?= date('Y-m-d') ?>" />
+                        <input class="form-control form-control-sm" name="fecha" type="date" value="<?= htmlspecialchars((string)($orden['fecha'] ?? date('Y-m-d'))) ?>" required />
                     </div>
                     <div class="mb-2">
                         <label class="form-label small">Concepto</label>
-                        <textarea class="form-control form-control-sm" name="concepto" rows="2" placeholder="Motivo del pago"><?= htmlspecialchars((string)($comprobantesLabel ?? '')) ?></textarea>
+                        <textarea class="form-control form-control-sm" name="concepto" rows="2" placeholder="Motivo del pago"><?= htmlspecialchars((string)($orden['concepto'] ?? $comprobantesLabel ?? '')) ?></textarea>
                     </div>
                 </div>
             </div>
@@ -85,7 +87,7 @@ $formasPago = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'ch
                 </div>
             </div>
 
-            <button class="btn btn-accent w-100" type="submit"><i class="bi bi-check-lg"></i> Crear orden de pago</button>
+            <button class="btn btn-accent w-100" type="submit"><i class="bi bi-check-lg"></i> <?= $editando ? 'Guardar cambios' : 'Crear orden de pago' ?></button>
         </div>
     </div>
 </form>
@@ -100,10 +102,12 @@ $formasPago = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'ch
 let rowCounter = 1;
 
 document.addEventListener('DOMContentLoaded', function() {
-    addPago();
+    const initialPayments = <?= json_encode($pagosFormulario ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    if (initialPayments.length) initialPayments.forEach(p => addPago(p));
+    else addPago();
 });
 
-function addPago() {
+function addPago(pago = {}) {
     const tbody = document.getElementById('pagosBody');
     const row = document.createElement('tr');
     row.className = 'pago-row';
@@ -131,6 +135,7 @@ function addPago() {
                 </select>
             </div>
             <div class="cheque-data" style="display:none">
+            <div class="cheque-tercero-data" style="display:none">
             <select class="form-select form-select-sm mb-1" name="pago_cheque_tercero_id[]" onchange="seleccionarChequeTercero(this)" title="Cheque de tercero en cartera">
                 <option value="">— Usar cheque de tercero en cartera —</option>
                 <?php foreach (($chequesTerceros ?? []) as $ch): ?>
@@ -139,6 +144,9 @@ function addPago() {
                     </option>
                 <?php endforeach; ?>
             </select>
+            </div>
+            <div class="cheque-propio-data" style="display:none">
+            <input type="hidden" name="pago_cheque_propio_id[]" value="" />
             <select class="form-select form-select-sm mb-1" name="pago_banco_cuenta_id[]">
                 <option value="">Banco</option>
                 <?php foreach ($bancos as $b): ?>
@@ -148,10 +156,30 @@ function addPago() {
             <input class="form-control form-control-sm mb-1" name="pago_numero_cheque[]" placeholder="N° cheque" />
             <input class="form-control form-control-sm" name="pago_fecha_vencimiento[]" type="date" title="Vencimiento del cheque" />
             </div>
+            </div>
         </td>
         <td><button class="btn btn-sm btn-outline-danger" type="button" onclick="removeRow(this)"><i class="bi bi-x"></i></button></td>
     `;
     tbody.appendChild(row);
+    const formSelect = row.querySelector('.forma-pago');
+    formSelect.value = pago.forma_pago || 'efectivo';
+    row.querySelector('.monto-input').value = pago.monto || '';
+    const bancoTransfer = row.querySelector('select[name="pago_banco_transfer_id[]"]');
+    if (bancoTransfer && pago.banco_cuenta_id) bancoTransfer.value = String(pago.banco_cuenta_id);
+    const bancoPropio = row.querySelector('select[name="pago_banco_cuenta_id[]"]');
+    if (bancoPropio && pago.cheque_banco_cuenta_id) bancoPropio.value = String(pago.cheque_banco_cuenta_id);
+    const numeroPropio = row.querySelector('input[name="pago_numero_cheque[]"]');
+    if (numeroPropio) numeroPropio.value = pago.numero_cheque || '';
+    const vencimientoPropio = row.querySelector('input[name="pago_fecha_vencimiento[]"]');
+    if (vencimientoPropio) vencimientoPropio.value = pago.cheque_fecha_vencimiento || '';
+    const chequePropioId = row.querySelector('input[name="pago_cheque_propio_id[]"]');
+    if (chequePropioId) chequePropioId.value = pago.forma_pago === 'cheque_propio' ? String(pago.cheque_id || '') : '';
+    const chequeTercero = row.querySelector('select[name="pago_cheque_tercero_id[]"]');
+    if (chequeTercero && pago.forma_pago === 'cheque_tercero') {
+        chequeTercero.value = String(pago.cheque_id || '');
+        row.querySelector('.monto-input').readOnly = true;
+    }
+    toggleChequeData(formSelect);
     rowCounter++;
     recalcular();
 }
@@ -159,15 +187,20 @@ function addPago() {
 function toggleChequeData(sel) {
     const tr = sel.closest('tr');
     const chequeDiv = tr.querySelector('.cheque-data');
+    const chequeTerceroDiv = tr.querySelector('.cheque-tercero-data');
+    const chequePropioDiv = tr.querySelector('.cheque-propio-data');
     const transferDiv = tr.querySelector('.transfer-data');
-    const esCheque = sel.value === 'cheque_propio' || sel.value === 'cheque_tercero';
+    const esChequePropio = sel.value === 'cheque_propio';
+    const esChequeTercero = sel.value === 'cheque_tercero';
+    const esCheque = esChequePropio || esChequeTercero;
     const esTransfer = sel.value === 'transferencia';
     if (chequeDiv) chequeDiv.style.display = esCheque ? '' : 'none';
+    if (chequeTerceroDiv) chequeTerceroDiv.style.display = esChequeTercero ? '' : 'none';
+    if (chequePropioDiv) chequePropioDiv.style.display = esChequePropio ? '' : 'none';
     if (transferDiv) transferDiv.style.display = esTransfer ? '' : 'none';
-    if (!esCheque) {
-        const montoInput = tr.querySelector('.monto-input');
-        if (montoInput) montoInput.readOnly = false;
-    }
+    const montoInput = tr.querySelector('.monto-input');
+    const chequeTercero = tr.querySelector('select[name="pago_cheque_tercero_id[]"]');
+    if (montoInput) montoInput.readOnly = esChequeTercero && !!(chequeTercero && chequeTercero.value);
     recalcular();
 }
 
@@ -175,9 +208,9 @@ function seleccionarChequeTercero(sel) {
     const opt = sel.options[sel.selectedIndex];
     const monto = opt ? opt.getAttribute('data-monto') : null;
     const montoInput = sel.closest('tr').querySelector('.monto-input');
+    if (montoInput) montoInput.readOnly = !!(sel.value && monto);
     if (monto && montoInput) {
         montoInput.value = (parseInt(monto, 10) / 100).toFixed(2);
-        montoInput.readOnly = true;
         recalcular();
     }
     const venc = opt ? opt.getAttribute('data-venc') : null;
@@ -206,6 +239,7 @@ const provSuggestions = document.getElementById('proveedorSuggestions');
 if (provInput) {
     let provTimer;
     provInput.addEventListener('input', function() {
+        document.getElementById('proveedorId').value = '';
         clearTimeout(provTimer);
         const val = this.value.trim();
         if (val.length < 2) { provSuggestions.innerHTML = ''; return; }

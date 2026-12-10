@@ -92,6 +92,9 @@ $canChange = !in_array($orden['estado'], $noTransition, true);
         <div class="card shadow-sm mb-3">
             <div class="card-header bg-white fw-semibold">Acciones</div>
             <div class="card-body">
+                <?php if (($orden['estado'] ?? '') !== 'anulada'): ?>
+                <a class="btn btn-outline-primary btn-sm w-100 mb-3" href="/admin/ordenes-pago/<?= (int)$orden['id'] ?>/editar"><i class="bi bi-pencil"></i> Editar orden</a>
+                <?php endif; ?>
                 <?php if ($canChange): ?>
                 <div class="d-grid gap-2">
                     <?php foreach (['pagada', 'anulada'] as $est): ?>

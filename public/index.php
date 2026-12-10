@@ -649,7 +649,9 @@ $router->get('/admin/whatsApp-catalog/download', [AdminWhatsAppCatalogController
 // Admin - Órdenes de pago a proveedores
 $router->get('/admin/ordenes-pago', [AdminOrdenPagoController::class, 'index']);
 $router->get('/admin/ordenes-pago/nueva', [AdminOrdenPagoController::class, 'create']);
+$router->get('/admin/ordenes-pago/(?P<id>\d+)/editar', [AdminOrdenPagoController::class, 'edit']);
 $router->post('/admin/ordenes-pago/guardar', [AdminOrdenPagoController::class, 'store']);
+$router->post('/admin/ordenes-pago/editar/guardar', [AdminOrdenPagoController::class, 'update']);
 $router->get('/admin/ordenes-pago/(?P<id>\d+)', [AdminOrdenPagoController::class, 'show']);
 $router->post('/admin/ordenes-pago/estado', [AdminOrdenPagoController::class, 'estado']);
 $router->post('/admin/ordenes-pago/delete', [AdminOrdenPagoController::class, 'delete']);

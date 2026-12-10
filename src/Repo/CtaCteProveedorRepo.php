@@ -391,6 +391,48 @@ final class CtaCteProveedorRepo
         return (int)Db::pdo()->lastInsertId();
     }
 
+    public function creditoAplicadoOrdenPago(int $ordenPagoId): int
+    {
+        $this->ensureCreditApplicationsTable();
+        $st = Db::pdo()->prepare("SELECT COALESCE(SUM(a.monto_cents), 0)
+            FROM ctacte_proveedor_credito_aplicaciones a
+            INNER JOIN ctacte_proveedor_movimientos m ON m.id=a.credito_movimiento_id
+            WHERE m.origen='op' AND m.origen_id=:id AND m.tipo='credito'");
+        $st->execute([':id' => $ordenPagoId]);
+        return (int)$st->fetchColumn();
+    }
+
+    public function actualizarCreditoOrdenPago(int $ordenPagoId, ?int $proveedorId, string $proveedorNombre, int $montoCents, string $concepto, int $createdBy): void
+    {
+        $st = Db::pdo()->prepare("SELECT id, proveedor_id, proveedor_nombre FROM ctacte_proveedor_movimientos
+            WHERE origen='op' AND origen_id=:id AND tipo='credito' ORDER BY id DESC LIMIT 1");
+        $st->execute([':id' => $ordenPagoId]);
+        $movimiento = $st->fetch() ?: null;
+        if (!$movimiento) {
+            $this->agregarMovimiento('credito', 'op', $ordenPagoId, $proveedorId, $proveedorNombre, $montoCents, $concepto, $createdBy);
+            return;
+        }
+
+        $oldProviderId = (int)($movimiento['proveedor_id'] ?? 0);
+        $oldProviderName = (string)($movimiento['proveedor_nombre'] ?? '');
+        Db::pdo()->prepare('UPDATE ctacte_proveedor_movimientos SET proveedor_id=:pid, proveedor_nombre=:nombre,
+            monto_cents=:monto, concepto=:concepto, created_by=:created_by WHERE id=:id LIMIT 1')->execute([
+                ':pid' => $proveedorId,
+                ':nombre' => $proveedorNombre,
+                ':monto' => $montoCents,
+                ':concepto' => $concepto,
+                ':created_by' => $createdBy,
+                ':id' => (int)$movimiento['id'],
+            ]);
+
+        $newProviderKey = $proveedorId !== null && $proveedorId > 0 ? 'id:' . $proveedorId : 'nm:' . $proveedorNombre;
+        $oldProviderKey = $oldProviderId > 0 ? 'id:' . $oldProviderId : 'nm:' . $oldProviderName;
+        $this->recalcularSaldos($oldProviderId > 0 ? $oldProviderId : null, $oldProviderName);
+        if ($newProviderKey !== $oldProviderKey) {
+            $this->recalcularSaldos(($proveedorId ?? 0) > 0 ? $proveedorId : null, $proveedorNombre);
+        }
+    }
+
     public function anularMovimientosPorOrigen(string $origen, int $origenId): void
     {
         $pdo = Db::pdo();

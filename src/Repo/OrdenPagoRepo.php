@@ -78,11 +78,56 @@ final class OrdenPagoRepo
         return $st->fetch() ?: null;
     }
 
+    public function asignacionesCompras(int $ordenPagoId): array
+    {
+        $st = Db::pdo()->prepare('SELECT factura_compra_id, monto_cents FROM orden_pago_compras WHERE orden_pago_id=:id ORDER BY id');
+        $st->execute([':id' => $ordenPagoId]);
+        return $st->fetchAll();
+    }
+
+    public function asignacionesAjustes(int $ordenPagoId): array
+    {
+        $this->ensureCtacteAjustesTable();
+        $st = Db::pdo()->prepare('SELECT movimiento_id, monto_cents FROM orden_pago_ctacte_ajustes WHERE orden_pago_id=:id ORDER BY id');
+        $st->execute([':id' => $ordenPagoId]);
+        return $st->fetchAll();
+    }
+
+    public function updateDatos(int $id, array $data, array $pagos): void
+    {
+        $pdo = Db::pdo();
+        $st = $pdo->prepare('UPDATE ordenes_pago SET proveedor_id=:proveedor_id, proveedor_nombre=:proveedor_nombre,
+            fecha=:fecha, monto_cents=:monto, concepto=:concepto, updated_at=NOW() WHERE id=:id LIMIT 1');
+        $st->execute([
+            ':proveedor_id' => $data['proveedor_id'] ?? null,
+            ':proveedor_nombre' => $data['proveedor_nombre'],
+            ':fecha' => $data['fecha'],
+            ':monto' => (int)$data['monto_cents'],
+            ':concepto' => $data['concepto'] ?? null,
+            ':id' => $id,
+        ]);
+
+        $pdo->prepare('DELETE FROM orden_pago_pagos WHERE orden_pago_id=:id')->execute([':id' => $id]);
+        $insert = $pdo->prepare('INSERT INTO orden_pago_pagos
+            (orden_pago_id, forma_pago, cheque_id, banco_cuenta_id, monto_cents)
+            VALUES (:id, :forma, :cheque, :banco, :monto)');
+        foreach ($pagos as $pago) {
+            $insert->execute([
+                ':id' => $id,
+                ':forma' => $pago['forma_pago'],
+                ':cheque' => $pago['cheque_id'] ?? null,
+                ':banco' => $pago['banco_cuenta_id'] ?? null,
+                ':monto' => (int)$pago['monto_cents'],
+            ]);
+        }
+    }
+
     public function pagos(int $ordenPagoId): array
     {
         $this->ensurePagosBanco();
         $st = Db::pdo()->prepare('
             SELECT op.*, c.tipo AS cheque_tipo, c.banco_emisor, c.numero_cheque, c.estado AS cheque_estado, c.titular AS cheque_titular,
+                   c.banco_cuenta_id AS cheque_banco_cuenta_id, c.fecha_vencimiento AS cheque_fecha_vencimiento,
                    bc.banco AS banco_nombre, bc.numero_cuenta AS banco_cuenta
             FROM orden_pago_pagos op
             LEFT JOIN cheques c ON c.id = op.cheque_id
