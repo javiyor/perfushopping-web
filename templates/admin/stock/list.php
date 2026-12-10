@@ -21,7 +21,7 @@ $discontinuadosFilters = ['' => 'Estado: todos', '0' => 'No discontinuados', '1'
 $isSuper = ($adminUser['rol'] ?? '') === 'superadmin';
 $page = (int)($page ?? 1);
 $lastPage = (int)($lastPage ?? 1);
-$perPage = (int)($perPage ?? 80);
+$perPage = (int)($perPage ?? 500);
 $total = (int)($total ?? 0);
 $perPageOptions = $perPageOptions ?? [50, 80, 100, 200, 300, 500];
 $qs = static function (array $overrides = []) use ($q, $codepar, $stockFilter, $codrub, $codsub, $codprove, $iddepo, $desde, $hasta, $enweb, $discontinuados, $perPage): string {

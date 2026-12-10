@@ -34,8 +34,8 @@ final class StockController
         if ($hasta === '') $hasta = date('Y-m-d');
         $page = max(1, (int)($_GET['page'] ?? 1));
         $perPageOptions = [50, 80, 100, 200, 300, 500];
-        $requestedPerPage = (int)($_GET['per_page'] ?? 80);
-        $perPage = in_array($requestedPerPage, $perPageOptions, true) ? $requestedPerPage : 80;
+        $requestedPerPage = (int)($_GET['per_page'] ?? 500);
+        $perPage = in_array($requestedPerPage, $perPageOptions, true) ? $requestedPerPage : 500;
         $total = $repo->contarStock($q, $codepar, $stockFilter, $codrub, $codsub, $codprove, $iddepo ?: null, $desde, $hasta, $enweb === '' ? null : $enweb, $discontinuados === '' ? null : $discontinuados);
         $lastPage = max(1, (int)ceil($total / $perPage));
         $page = min($page, $lastPage);
