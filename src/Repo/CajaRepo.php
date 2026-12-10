@@ -131,8 +131,9 @@ final class CajaRepo
     private function efectivoNoCajaWhere(): string
     {
         if (!$this->facturasTieneEntrega()) return '';
-        // efectivo contra entrega pendiente NO cuenta en caja
-        return " AND NOT (f.entrega_tipo='envio' AND f.envio_estado IN ('pendiente','en_transito') AND fp.forma_pago='efectivo') ";
+        // El efectivo de los envíos se registra al cobrar desde la gestión de envíos,
+        // no como cobro inmediato al emitir la factura.
+        return " AND NOT (f.entrega_tipo='envio' AND fp.forma_pago='efectivo') ";
     }
 
     /**
@@ -415,10 +416,10 @@ final class CajaRepo
     public function ventasPorPuntoVenta(string $fecha): array
     {
         try {
-            $extraEfectivo = $this->facturasTieneEntrega() ? " AND NOT (f.entrega_tipo='envio' AND f.envio_estado IN ('pendiente','en_transito') AND fp.forma_pago='efectivo')" : "";
+            $extraEfectivo = $this->facturasTieneEntrega() ? " AND NOT (f.entrega_tipo='envio' AND fp.forma_pago='efectivo')" : "";
             $tipo = $this->formaPagoTipoExpr('fp');
             $monto = $this->montoSignadoSql();
-            // For total_efectivo we exclude pendiente efectivo envios; others count normally
+            // Cash-on-delivery shipments are recorded as cash movements when collected.
             $st = Db::pdo()->prepare("
                 SELECT f.punto_venta, COALESCE(s.nomsuc, CONCAT('Punto ', f.punto_venta)) AS sucursal_nombre,
                        COALESCE(SUM(CASE WHEN {$tipo} = 'efectivo' {$extraEfectivo} THEN {$monto} ELSE 0 END), 0) AS total_efectivo,

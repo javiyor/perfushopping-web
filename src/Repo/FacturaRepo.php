@@ -197,9 +197,10 @@ final class FacturaRepo
         // Columna por columna: si una falla (ej. ya existe), igual se crean las demás.
         $ddls = [
             'entrega_tipo' => "ADD COLUMN entrega_tipo ENUM('local','envio') NOT NULL DEFAULT 'local'",
-'transporte' => "ADD COLUMN transporte ENUM('propio','delivery','correo_argentino') DEFAULT NULL",
+            'transporte' => "ADD COLUMN transporte ENUM('propio','delivery','correo_argentino') DEFAULT NULL",
             'envio_estado' => "ADD COLUMN envio_estado ENUM('pendiente','en_transito','entregado','cancelado') DEFAULT NULL",
-            'envio_direccion' => 'ADD COLUMN envio_direccion VARCHAR(255) DEFAULT NULL'
+            'envio_direccion' => 'ADD COLUMN envio_direccion VARCHAR(255) DEFAULT NULL',
+            'envio_cobrado_at' => 'ADD COLUMN envio_cobrado_at DATETIME DEFAULT NULL'
         ];
         try {
             $cols = Db::pdo()->query('SHOW COLUMNS FROM facturas')->fetchAll();
@@ -212,6 +213,19 @@ final class FacturaRepo
                         error_log('FacturaRepo::ensureEntregaColumns ' . $col . ': ' . $e->getMessage());
                     }
                 }
+            }
+            try {
+                $hasCajaGeneral = Db::pdo()->query("SHOW TABLES LIKE 'caja_general_movimientos'")->fetchColumn() !== false;
+                $legacyCobroGeneral = $hasCajaGeneral
+                    ? "EXISTS (SELECT 1 FROM caja_general_movimientos cgm WHERE cgm.origen='envio' AND cgm.origen_id=f.id)"
+                    : '0=1';
+                Db::pdo()->exec("UPDATE facturas f
+                    SET f.envio_cobrado_at=COALESCE(f.updated_at, f.created_at, NOW())
+                    WHERE f.entrega_tipo='envio' AND f.envio_estado='entregado' AND f.envio_cobrado_at IS NULL
+                      AND ({$legacyCobroGeneral}
+                           OR EXISTS (SELECT 1 FROM caja_movimientos cm WHERE cm.tipo='ingreso' AND cm.concepto=CONCAT('Cobro envío #', f.codigo)))");
+            } catch (\Throwable $e) {
+                error_log('FacturaRepo::ensureEntregaColumns envio cobros backfill: ' . $e->getMessage());
             }
             $cols = Db::pdo()->query('SHOW COLUMNS FROM facturas')->fetchAll();
             self::$facturasEntregaHasCols = in_array('entrega_tipo', array_column($cols, 'Field'), true);
@@ -775,7 +789,10 @@ $st = $pdo->prepare('
             $where .= " AND f.envio_estado = :e";
             $params[':e'] = $estado;
         }
-        $sql = "SELECT f.*, a.nombre AS created_by_nombre FROM facturas f LEFT JOIN admin_users a ON a.id=f.created_by WHERE {$where} ORDER BY f.fecha DESC, f.id DESC LIMIT " . max(1, min(200, $limit));
+        $sql = "SELECT f.*, a.nombre AS created_by_nombre,
+                    (SELECT COALESCE(SUM(fp.monto_cents), 0) FROM factura_pagos fp WHERE fp.factura_id=f.id AND fp.forma_pago='efectivo') AS efectivo_cents
+                FROM facturas f LEFT JOIN admin_users a ON a.id=f.created_by
+                WHERE {$where} ORDER BY f.fecha DESC, f.id DESC LIMIT " . max(1, min(200, $limit));
         $st = Db::pdo()->prepare($sql);
         $st->execute($params);
         return $st->fetchAll();
@@ -785,6 +802,22 @@ $st = $pdo->prepare('
     {
         $this->ensureEntregaColumns();
         Db::pdo()->prepare("UPDATE facturas SET envio_estado='entregado', updated_at=NOW() WHERE id=:i AND entrega_tipo='envio' LIMIT 1")->execute([':i' => $id]);
+    }
+
+    public function marcarEnvioCobrado(int $id): bool
+    {
+        $this->ensureEntregaColumns();
+        $st = Db::pdo()->prepare("UPDATE facturas SET envio_cobrado_at=NOW(), updated_at=NOW()
+            WHERE id=:i AND entrega_tipo='envio' AND COALESCE(envio_estado, '') <> 'cancelado' AND envio_cobrado_at IS NULL LIMIT 1");
+        $st->execute([':i' => $id]);
+        return $st->rowCount() > 0;
+    }
+
+    public function revertirEnvioCobrado(int $id): void
+    {
+        $this->ensureEntregaColumns();
+        Db::pdo()->prepare('UPDATE facturas SET envio_cobrado_at=NULL, updated_at=NOW() WHERE id=:i AND entrega_tipo=\'envio\' LIMIT 1')
+            ->execute([':i' => $id]);
     }
 
     public function marcarEnvioEstado(int $id, string $estado): void

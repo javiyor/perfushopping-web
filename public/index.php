@@ -445,6 +445,7 @@ $router->get('/admin/facturas/puntos/(?P<id>\d+)', [AdminFacturaController::clas
 $router->post('/admin/facturas/(?P<id>\d+)/enviar-email', [AdminFacturaController::class, 'sendEmail']);
 $router->get('/admin/envios', [AdminEnvioController::class, 'index']);
 $router->post('/admin/envios/entregar', [AdminEnvioController::class, 'entregar']);
+$router->post('/admin/envios/cobrar', [AdminEnvioController::class, 'cobrar']);
 $router->post('/admin/envios/cancelar', [AdminEnvioController::class, 'cancelar']);
 $router->post('/admin/envios/numero', [AdminEnvioController::class, 'guardarNumero']);
 $router->get('/admin/recibos', [AdminReciboController::class, 'create']);
