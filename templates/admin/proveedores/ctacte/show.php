@@ -122,9 +122,9 @@ $filtroQs = $q !== '' ? '&q=' . urlencode($q) : '';
                         <td>
                             <?php if ($c['pendiente'] > 0 && (int)($c['movimiento_id'] ?? 0) > 0): ?>
                                 <?php if ($esCredito): ?>
-                                    <input class="ctacte-doc-check" type="checkbox" name="credito_movimiento_ids[]" value="<?= (int)$c['movimiento_id'] ?>" data-movimiento-id="<?= (int)$c['movimiento_id'] ?>" data-es-credito="1" title="Seleccionar crédito para imputar" />
+                                    <input class="ctacte-doc-check" type="checkbox" name="credito_movimiento_ids[]" value="<?= (int)$c['movimiento_id'] ?>" data-movimiento-id="<?= (int)$c['movimiento_id'] ?>" data-es-credito="1" data-pendiente-cents="<?= (int)round((float)$c['pendiente'] * 100) ?>" title="Seleccionar crédito para imputar" />
                                 <?php else: ?>
-                                    <input class="ctacte-doc-check" type="checkbox" name="<?= !empty($c['es_ajuste']) ? 'ajuste_ids[]' : 'compra_ids[]' ?>" value="<?= (int)$c['id'] ?>" data-movimiento-id="<?= (int)$c['movimiento_id'] ?>" data-es-credito="0" data-pendiente="<?= (float)$c['pendiente'] ?>" title="Seleccionar débito" />
+                                    <input class="ctacte-doc-check" type="checkbox" name="<?= !empty($c['es_ajuste']) ? 'ajuste_ids[]' : 'compra_ids[]' ?>" value="<?= (int)$c['id'] ?>" data-movimiento-id="<?= (int)$c['movimiento_id'] ?>" data-es-credito="0" data-pendiente-cents="<?= (int)round((float)$c['pendiente'] * 100) ?>" title="Seleccionar débito" />
                                 <?php endif; ?>
                             <?php endif; ?>
                         </td>
@@ -177,6 +177,10 @@ $filtroQs = $q !== '' ? '&q=' . urlencode($q) : '';
                 <?php endforeach; ?>
             </tbody>
         </table>
+    </div>
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+        <span class="text-muted">El débito suma y el crédito resta en la selección.</span>
+        <span><span id="ctacteSeleccionCantidad">0 comprobantes seleccionados</span> · Neto seleccionado: <strong id="ctacteSeleccionTotal" class="text-success"><?= Format::moneyFromCents(0) ?></strong></span>
     </div>
 </div>
 <?php endif; ?>
@@ -261,6 +265,27 @@ function cargarPagoComprobantes() {
     if (ajusteIds.length) params.set('ajuste_ids', ajusteIds.join(','));
     window.location.href = '/admin/ordenes-pago/nueva?' + params.toString();
 }
+function actualizarTotalSeleccionado() {
+    var totalCents = 0;
+    var seleccionados = document.querySelectorAll('.ctacte-doc-check:checked');
+    seleccionados.forEach(function(cb) {
+        var pendienteCents = parseInt(cb.dataset.pendienteCents || '0', 10);
+        totalCents += cb.dataset.esCredito === '1' ? -pendienteCents : pendienteCents;
+    });
+    var formato = new Intl.NumberFormat('es-AR', {style: 'currency', currency: 'ARS'});
+    var totalEl = document.getElementById('ctacteSeleccionTotal');
+    var cantidadEl = document.getElementById('ctacteSeleccionCantidad');
+    if (totalEl) {
+        totalEl.textContent = formato.format(totalCents / 100);
+        totalEl.classList.toggle('text-danger', totalCents > 0);
+        totalEl.classList.toggle('text-success', totalCents <= 0);
+    }
+    if (cantidadEl) cantidadEl.textContent = seleccionados.length + ' comprobante(s) seleccionado(s)';
+}
+document.querySelectorAll('.ctacte-doc-check').forEach(function(cb) {
+    cb.addEventListener('change', actualizarTotalSeleccionado);
+});
+actualizarTotalSeleccionado();
 function aplicarCreditosSeleccionados() {
     var creditos = [];
     var debitos = [];
