@@ -15,11 +15,13 @@ CREATE TABLE IF NOT EXISTS recibos (
   estado ENUM('emitido','anulado') NOT NULL DEFAULT 'emitido',
   notas TEXT,
   created_by INT UNSIGNED DEFAULT NULL,
+  punto_venta INT UNSIGNED NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   KEY idx_recibos_estado (estado),
   KEY idx_recibos_fecha (fecha),
   KEY idx_recibos_cliente (cliente_id),
+  KEY idx_recibos_punto_venta (punto_venta),
   CONSTRAINT fk_recibos_cliente FOREIGN KEY (cliente_id) REFERENCES web_users(id) ON DELETE SET NULL,
   CONSTRAINT fk_recibos_admin FOREIGN KEY (created_by) REFERENCES admin_users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

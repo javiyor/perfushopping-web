@@ -26,7 +26,8 @@ final class ReciboController
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) || !strtotime($fecha)) {
             $fecha = date('Y-m-d');
         }
-        $list = (new ReciboRepo())->search($q, $estado, 60, $fecha);
+        $puntoVenta = $auth->getPuntoVenta();
+        $list = (new ReciboRepo())->search($q, $estado, 60, $fecha, $puntoVenta);
 
         echo View::adminPage('admin/recibos/list.php', [
             'adminUser' => $adminUser,
@@ -189,6 +190,7 @@ final class ReciboController
             'estado' => 'emitido',
             'notas' => trim((string)($_POST['notas'] ?? '')),
             'created_by' => (int)$adminUser['id'],
+            'punto_venta' => $auth->getPuntoVenta(),
         ], $pagos);
 
         // Auto-post credits to current account
@@ -227,7 +229,7 @@ final class ReciboController
 
         $id = (int)($params['id'] ?? 0);
         $repo = new ReciboRepo();
-        $recibo = $repo->findById($id);
+        $recibo = $repo->findById($id, $auth->getPuntoVenta());
         if (!$recibo) {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Recibo no encontrado.'];
             Response::redirect('/admin/recibos');
@@ -259,7 +261,7 @@ final class ReciboController
         }
 
         $repo = new ReciboRepo();
-        $r = $repo->findById($id);
+        $r = $repo->findById($id, $auth->getPuntoVenta());
         if (!$r) {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Recibo no encontrado.'];
             Response::redirect('/admin/recibos');
@@ -311,7 +313,7 @@ final class ReciboController
 
         $id = (int)($_POST['id'] ?? 0);
         $repo = new ReciboRepo();
-        $recibo = $repo->findById($id);
+        $recibo = $repo->findById($id, $auth->getPuntoVenta());
         if (!$recibo || ($recibo['estado'] ?? '') !== 'emitido') {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Solo se pueden corregir recibos emitidos.'];
             Response::redirect('/admin/recibos/comprobantes');
@@ -352,7 +354,7 @@ final class ReciboController
         if ($id <= 0) Response::redirect('/admin/recibos');
 
         $repo = new ReciboRepo();
-        $recibo = $repo->findById($id);
+        $recibo = $repo->findById($id, $auth->getPuntoVenta());
         if (!$recibo || ($recibo['estado'] ?? '') !== 'anulado') {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Para eliminar un recibo, primero debe estar anulado.'];
             Response::redirect('/admin/recibos/' . $id);
@@ -443,7 +445,7 @@ final class ReciboController
         if (!in_array($formato, ['a4', '80mm', '58mm'], true)) $formato = '80mm';
 
         $repo = new ReciboRepo();
-        $recibo = $repo->findById($id);
+        $recibo = $repo->findById($id, $auth->getPuntoVenta());
         if (!$recibo) {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Recibo no encontrado.'];
             Response::redirect('/admin/recibos');

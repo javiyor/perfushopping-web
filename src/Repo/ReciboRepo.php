@@ -33,7 +33,18 @@ final class ReciboRepo
                 $pdo->exec('ALTER TABLE recibo_pagos ADD COLUMN `' . $column . '` ' . $definition);
             }
         }
+        $this->ensurePuntoVentaColumn();
         self::$paymentTableReady = true;
+    }
+
+    public function ensurePuntoVentaColumn(): void
+    {
+        $pdo = Db::pdo();
+        $st = $pdo->query("SHOW COLUMNS FROM recibos LIKE 'punto_venta'");
+        if ($st->fetch() === false) {
+            $pdo->exec('ALTER TABLE recibos ADD COLUMN punto_venta INT UNSIGNED NOT NULL DEFAULT 1');
+            $pdo->exec('ALTER TABLE recibos ADD KEY idx_recibos_punto_venta (punto_venta)');
+        }
     }
 
     /** Prepara el storage antes de abrir una transacción externa que insertará recibos. */
@@ -42,7 +53,7 @@ final class ReciboRepo
         $this->ensurePaymentTable();
     }
 
-    public function search(string $q = '', string $estado = '', int $limit = 60, string $fecha = ''): array
+    public function search(string $q = '', string $estado = '', int $limit = 60, string $fecha = '', int $puntoVenta = 0): array
     {
         try {
             $this->ensurePaymentTable();
@@ -51,6 +62,11 @@ final class ReciboRepo
             $estado = trim($estado);
             $params = [];
             $where = [];
+
+            if ($puntoVenta > 0) {
+                $where[] = 'r.punto_venta = :punto_venta';
+                $params[':punto_venta'] = $puntoVenta;
+            }
 
             if ($q !== '') {
                 $where[] = '(r.codigo LIKE :like OR r.cliente_nombre LIKE :like OR r.cliente_cuit LIKE :like)';
@@ -86,15 +102,22 @@ final class ReciboRepo
         }
     }
 
-    public function findById(int $id): ?array
+    public function findById(int $id, int $puntoVenta = 0): ?array
     {
-        $st = Db::pdo()->prepare('
+        $this->ensurePaymentTable();
+        $sql = '
             SELECT r.*, a.nombre AS created_by_nombre
             FROM recibos r
             LEFT JOIN admin_users a ON a.id = r.created_by
-            WHERE r.id = :i LIMIT 1
-        ');
-        $st->execute([':i' => $id]);
+            WHERE r.id = :i';
+        $params = [':i' => $id];
+        if ($puntoVenta > 0) {
+            $sql .= ' AND r.punto_venta = :pv';
+            $params[':pv'] = $puntoVenta;
+        }
+        $sql .= ' LIMIT 1';
+        $st = Db::pdo()->prepare($sql);
+        $st->execute($params);
         return $st->fetch() ?: null;
     }
 
@@ -136,8 +159,8 @@ final class ReciboRepo
         }
         try {
             $st = $pdo->prepare('
-                INSERT INTO recibos (codigo, tipo_comprobante, cliente_id, idclien, cliente_nombre, cliente_cuit, cliente_direc, cliente_condicion_iva, fecha, monto_cents, forma_pago, concepto, estado, notas, created_by, created_at, updated_at)
-                VALUES (:codigo, :tipo, :cliente_id, :idclien, :cliente_nombre, :cliente_cuit, :cliente_direc, :cliente_condicion_iva, :fecha, :monto, :forma_pago, :concepto, :estado, :notas, :created_by, NOW(), NOW())
+                INSERT INTO recibos (codigo, tipo_comprobante, cliente_id, idclien, cliente_nombre, cliente_cuit, cliente_direc, cliente_condicion_iva, fecha, monto_cents, forma_pago, concepto, estado, notas, created_by, punto_venta, created_at, updated_at)
+                VALUES (:codigo, :tipo, :cliente_id, :idclien, :cliente_nombre, :cliente_cuit, :cliente_direc, :cliente_condicion_iva, :fecha, :monto, :forma_pago, :concepto, :estado, :notas, :created_by, :punto_venta, NOW(), NOW())
             ');
             $st->execute([
                 ':codigo' => $data['codigo'],
@@ -155,6 +178,7 @@ final class ReciboRepo
                 ':estado' => $data['estado'] ?? 'emitido',
                 ':notas' => $data['notas'],
                 ':created_by' => $data['created_by'],
+                ':punto_venta' => max(1, (int)($data['punto_venta'] ?? 1)),
             ]);
             $id = (int)$pdo->lastInsertId();
 

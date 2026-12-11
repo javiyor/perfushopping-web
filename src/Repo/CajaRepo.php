@@ -966,6 +966,11 @@ final class CajaRepo
                 Db::pdo()->exec('ALTER TABLE recibos ADD COLUMN caja_apertura_id INT UNSIGNED DEFAULT NULL');
                 Db::pdo()->exec('ALTER TABLE recibos ADD KEY idx_caja_apertura (caja_apertura_id)');
             }
+            if (!in_array('punto_venta', $fields, true)) {
+                Db::pdo()->exec('ALTER TABLE recibos ADD COLUMN punto_venta INT UNSIGNED NOT NULL DEFAULT 1');
+                Db::pdo()->exec('ALTER TABLE recibos ADD KEY idx_recibos_punto_venta (punto_venta)');
+                self::$recibosColumns = null;
+            }
         } catch (\Throwable $e) {
             error_log('CajaRepo::ensureCajaColumnas recibos error: ' . $e->getMessage());
         }

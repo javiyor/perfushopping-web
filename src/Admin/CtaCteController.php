@@ -225,6 +225,7 @@ final class CtaCteController
                 'estado' => 'emitido',
                 'notas' => $notas,
                 'created_by' => (int)$adminUser['id'],
+                'punto_venta' => $auth->getPuntoVenta(),
             ], $pagos);
 
             if ($chequeId) {
@@ -369,6 +370,7 @@ final class CtaCteController
                 'estado' => 'emitido',
                 'notas' => $notas,
                 'created_by' => (int)$adminUser['id'],
+                'punto_venta' => $auth->getPuntoVenta(),
             ], [[
                 'factura_id' => null,
                 'forma_pago' => $formaPago,
