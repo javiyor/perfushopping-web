@@ -133,12 +133,12 @@ function displayFrame(array $item): string
         if ($variant !== '') {
             $frame .= cursorLine($line++, $variant);
         }
-        $frame .= cursorLine($line++, displayText('PRECIO: $ ' . number_format((float)($item['price'] ?? 0), 2, ',', '.'), 25));
-        $frame .= cursorLine($line, displayText('OF. EF/TR: $ ' . number_format((float)$offerPrice, 2, ',', '.'), 25));
+        $frame .= cursorLine($line++, displayText('PRECIO: $ ' . number_format((float)($item['price'] ?? 0), 0, ',', '.'), 25));
+        $frame .= cursorLine($line, displayText('OF. EF/TR: $ ' . number_format((float)$offerPrice, 0, ',', '.'), 25));
         return $frame;
     }
 
-    $price = '$ ' . number_format((float)($item['price'] ?? 0), 2, ',', '.');
+    $price = '$ ' . number_format((float)($item['price'] ?? 0), 0, ',', '.');
     $frame .= alignedText(0x31, $name);
     if ($variant !== '') {
         $frame .= alignedText(0x34, $variant);
