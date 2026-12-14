@@ -128,13 +128,13 @@ function displayFrame(array $item): string
     $variant = displayText((string)($item['variant'] ?? ''), 25);
     $offerPrice = trim((string)($item['offer_price'] ?? ''));
     if ($offerPrice !== '') {
-        $frame .= $name;
+        $line = 0;
+        $frame .= cursorLine($line++, $name);
         if ($variant !== '') {
-            $frame .= "\x1b\x0d" . $variant;
+            $frame .= cursorLine($line++, $variant);
         }
-        $frame .= "\x1b\x0d" . 'PRECIO: $ ' . number_format((float)($item['price'] ?? 0), 2, ',', '.');
-        $frame .= "\x1b\x0d" . 'OFERTA EFVO/TRANSF.';
-        $frame .= "\x1b\x0d" . '$ ' . number_format((float)$offerPrice, 2, ',', '.');
+        $frame .= cursorLine($line++, displayText('PRECIO: $ ' . number_format((float)($item['price'] ?? 0), 2, ',', '.'), 25));
+        $frame .= cursorLine($line, displayText('OF. EF/TR: $ ' . number_format((float)$offerPrice, 2, ',', '.'), 25));
         return $frame;
     }
 
@@ -150,6 +150,13 @@ function displayFrame(array $item): string
 function alignedText(int $alignment, string $text): string
 {
     return "\x1b." . chr($alignment) . $text . "\x03";
+}
+
+/** Positions the cursor on one of the five predefined display lines (manual, appendix C). */
+function cursorLine(int $line, string $text): string
+{
+    $line = max(0, min(4, $line));
+    return "\x1b'\x30" . chr(0x30 + $line) . $text;
 }
 
 function displayText(string $text, int $maxChars): string
