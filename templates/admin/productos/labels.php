@@ -30,13 +30,13 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
 .label {
     width:38mm; min-height:25mm; margin:0;
     display:flex; flex-direction:column; align-items:center;
-    border:1px dashed #ccc; overflow:hidden; padding:0.8mm;
+    border:1px dashed #ccc; overflow:hidden; padding:0.4mm;
 }
-.label .row-produ { flex:0 0 4.6mm; height:4.6mm; font-size:8px; font-weight:bold; text-align:center; line-height:1.05; overflow:hidden; word-break:break-all; width:100%; }
-.label .row-id { flex:0 0 auto; width:100%; font-size:8px; color:#555; text-align:center; margin:1px 0; white-space:nowrap; overflow:hidden; }
-.label .row-price { flex:0 0 auto; font-size:12px; font-weight:bold; margin:1px 0; }
+.label .row-produ { flex:0 0 3.8mm; height:3.8mm; font-size:8px; font-weight:bold; text-align:center; line-height:1.05; overflow:hidden; word-break:break-all; width:100%; }
+.label .row-id { flex:0 0 auto; width:100%; font-size:7px; color:#555; text-align:center; line-height:1; margin:0; white-space:nowrap; overflow:hidden; }
+.label .row-price { flex:0 0 auto; font-size:11px; line-height:1.1; font-weight:bold; margin:0; }
 .label .row-price-ws { flex:0 0 auto; font-size:8px; color:#666; }
-.label .barcode-wrap { flex:0 0 auto; width:100%; margin-top:1px; line-height:0; }
+.label .barcode-wrap { flex:0 0 auto; width:100%; margin-top:0; line-height:0; }
 .label-right { width:36mm; }
 @media print {
     html, body { width:80mm !important; min-width:80mm !important; max-width:80mm !important; margin:0 !important; padding:0 !important; }
@@ -176,7 +176,7 @@ body { font-family:Arial,Helvetica,sans-serif; width:80mm; }
         <div class="row-id">#<?= $idprodu ?><?php if ($variantName): ?> / <span class="name-variant"><?= $variantName ?></span><?php endif; ?></div>
         <div class="row-price">$<?= $priceGross ?></div>
         <div class="row-price-ws" style="<?= $showWholesale ? '' : 'display:none' ?>">May: $<?= $priceGrossWs ?></div>
-        <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 40) ?></div>
+        <div class="barcode-wrap"><?= Barcode::ean13Svg($ean, 65) ?></div>
     </div>
     <?php $labelIndex++; ?>
     <?php if ($labelIndex % 2 === 0): ?></div><?php endif; ?>

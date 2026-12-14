@@ -34,6 +34,7 @@ use Perfushopping\Web\Controller\ApiUploadController;
 use Perfushopping\Web\Controller\ApiSyncTablesController;
 use Perfushopping\Web\Controller\DemoTechController;
 use Perfushopping\Web\Controller\SearchController;
+use Perfushopping\Web\Controller\NquireController;
 use Perfushopping\Web\Controller\PromoTarjetasController as PromoTarjetasController;
 use Perfushopping\Web\Controller\MetaWebhookController;
 use Perfushopping\Web\Controller\AdminProductController;
@@ -123,6 +124,7 @@ $router->get('/health', [\Perfushopping\Web\Controller\HealthController::class, 
 $router->get('/catalog_products.csv', [\Perfushopping\Web\Controller\CatalogFeedController::class, 'csv']);
 $router->get('/', [HomeController::class, 'index']);
 $router->get('/buscar', [SearchController::class, 'index']);
+$router->post('/api/nquire/price', [NquireController::class, 'price']);
 
 $router->get('/p/(?P<id>\d+)', [ProductController::class, 'show']);
 // Marketing / contenido público
