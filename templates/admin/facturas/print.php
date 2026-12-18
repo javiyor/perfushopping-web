@@ -18,11 +18,11 @@ $formaPagoLabels = ($formasPagoLabels ?? []) + [
 ];
 $discriminaIva = in_array($factura['tipo_comprobante'] ?? '', ['FACT-A', 'FACT-C']);
 $subtotalCents = (int)($factura['subtotal_cents'] ?? 0);
-$ivaCents = (int)($factura['iva_cents'] ?? 0);
+$ivaTotalCents = (int)($factura['iva_cents'] ?? 0);
 $descuentoCents = (int)($factura['descuento_cents'] ?? 0);
 $puntosCents = (int)($factura['puntos_cents'] ?? 0);
 $totalCents = (int)($factura['total_cents'] ?? 0);
-$totalSinRedondeoCents = max(0, $subtotalCents + $ivaCents - $descuentoCents - $puntosCents);
+$totalSinRedondeoCents = max(0, $subtotalCents + $ivaTotalCents - $descuentoCents - $puntosCents);
 $redondeoCents = $totalCents - $totalSinRedondeoCents;
 $isTicket = $formato !== 'a4';
 $bodyWidth = $formato === '58mm' ? '58mm' : ($formato === '80mm' ? '80mm' : '210mm');
@@ -148,8 +148,8 @@ $esEnvio = ($factura['entrega_tipo'] ?? 'local') === 'envio';
         <?php foreach ($items as $it):
             $qty = max(1, (int)($it['qty'] ?? 1));
             $netPrice = (int)($it['unit_price_cents'] ?? 0);
-            $ivaCents = (int)($it['iva_cents'] ?? 0);
-            $unitDisplay = $discriminaIva ? $netPrice : $netPrice + (int)round($ivaCents / $qty);
+            $itemIvaCents = (int)($it['iva_cents'] ?? 0);
+            $unitDisplay = $discriminaIva ? $netPrice : $netPrice + (int)round($itemIvaCents / $qty);
             $totalDisplay = (int)($it['total_cents'] ?? 0);
             $dtoPct = (float)($it['descuento_pct'] ?? 0);
         ?>
@@ -173,8 +173,8 @@ $esEnvio = ($factura['entrega_tipo'] ?? 'local') === 'envio';
             <?php foreach ($items as $it):
                 $qty = max(1, (int)($it['qty'] ?? 1));
                 $netPrice = (int)($it['unit_price_cents'] ?? 0);
-                $ivaCents = (int)($it['iva_cents'] ?? 0);
-                $unitDisplay = $discriminaIva ? $netPrice : $netPrice + (int)round($ivaCents / $qty);
+                $itemIvaCents = (int)($it['iva_cents'] ?? 0);
+                $unitDisplay = $discriminaIva ? $netPrice : $netPrice + (int)round($itemIvaCents / $qty);
                 $totalDisplay = (int)($it['total_cents'] ?? 0);
             ?>
             <tr>
@@ -192,9 +192,9 @@ $esEnvio = ($factura['entrega_tipo'] ?? 'local') === 'envio';
     <div class="totals">
         <?php if ($discriminaIva): ?>
         <div class="row"><span>Subtotal:</span><span><?= htmlspecialchars(Format::moneyRoundedFromCents($subtotalCents)) ?></span></div>
-        <div class="row"><span>IVA:</span><span><?= htmlspecialchars(Format::moneyRoundedFromCents($ivaCents)) ?></span></div>
+        <div class="row"><span>IVA:</span><span><?= htmlspecialchars(Format::moneyRoundedFromCents($ivaTotalCents)) ?></span></div>
         <?php else: ?>
-        <div class="row"><span>Subtotal (con IVA):</span><span><?= htmlspecialchars(Format::moneyRoundedFromCents($subtotalCents + $ivaCents)) ?></span></div>
+        <div class="row"><span>Subtotal (con IVA):</span><span><?= htmlspecialchars(Format::moneyRoundedFromCents($subtotalCents + $ivaTotalCents)) ?></span></div>
         <?php endif; ?>
         <?php $descuento = $descuentoCents; ?>
         <?php if ($descuento > 0): ?>

@@ -23,11 +23,11 @@ $formaPagoLabels = ($formasPagoLabels ?? []) + [
 // Gross price display for CF (B) and Mono (C); net for RI (A)
 $discriminaIva = in_array($factura['tipo_comprobante'] ?? '', ['FACT-A']);
 $subtotalCents = (int)($factura['subtotal_cents'] ?? 0);
-$ivaCents = (int)($factura['iva_cents'] ?? 0);
+$ivaTotalCents = (int)($factura['iva_cents'] ?? 0);
 $descuentoCents = (int)($factura['descuento_cents'] ?? 0);
 $puntosCents = (int)($factura['puntos_cents'] ?? 0);
 $totalCents = (int)($factura['total_cents'] ?? 0);
-$totalSinRedondeoCents = max(0, $subtotalCents + $ivaCents - $descuentoCents - $puntosCents);
+$totalSinRedondeoCents = max(0, $subtotalCents + $ivaTotalCents - $descuentoCents - $puntosCents);
 $redondeoCents = $totalCents - $totalSinRedondeoCents;
 ?>
 
@@ -86,8 +86,8 @@ $redondeoCents = $totalCents - $totalSinRedondeoCents;
                         <?php foreach ($items as $it):
                             $qty = max(1, (int)($it['qty'] ?? 1));
                             $netPrice = (int)($it['unit_price_cents'] ?? 0);
-                            $ivaCents = (int)($it['iva_cents'] ?? 0);
-                            $unitDisplay = $discriminaIva ? $netPrice : $netPrice + (int)round($ivaCents / $qty);
+                            $itemIvaCents = (int)($it['iva_cents'] ?? 0);
+                            $unitDisplay = $discriminaIva ? $netPrice : $netPrice + (int)round($itemIvaCents / $qty);
                             $totalDisplay = (int)($it['total_cents'] ?? 0);
                         ?>
                             <tr>
@@ -97,7 +97,7 @@ $redondeoCents = $totalCents - $totalSinRedondeoCents;
                                 <td class="text-end"><?= htmlspecialchars(Format::moneyRoundedFromCents($unitDisplay)) ?></td>
                                 <td class="text-end"><?= ((float)($it['descuento_pct'] ?? 0) > 0 ? rtrim(rtrim(number_format((float)$it['descuento_pct'], 2, ',', '.'), '0'), ',') . ' %' : '—') ?></td>
                                 <?php if ($discriminaIva): ?>
-                                <td class="text-end"><?= htmlspecialchars(Format::moneyRoundedFromCents($ivaCents)) ?></td>
+                                <td class="text-end"><?= htmlspecialchars(Format::moneyRoundedFromCents($itemIvaCents)) ?></td>
                                 <?php endif; ?>
                                 <td class="text-end fw-bold"><?= htmlspecialchars(Format::moneyRoundedFromCents($totalDisplay)) ?></td>
                             </tr>
@@ -111,7 +111,7 @@ $redondeoCents = $totalCents - $totalSinRedondeoCents;
                     <div class="col-md-5 offset-md-7">
                         <div class="d-flex justify-content-between small">
                             <span><?= $discriminaIva ? 'Subtotal:' : 'Subtotal (con IVA):' ?></span>
-                            <span><?= htmlspecialchars(Format::moneyRoundedFromCents($discriminaIva ? $subtotalCents : ($subtotalCents + $ivaCents))) ?></span>
+                            <span><?= htmlspecialchars(Format::moneyRoundedFromCents($discriminaIva ? $subtotalCents : ($subtotalCents + $ivaTotalCents))) ?></span>
                         </div>
                         <?php if ($discriminaIva): ?>
                         <div class="d-flex justify-content-between small">
