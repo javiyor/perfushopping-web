@@ -94,7 +94,12 @@ final class OrdenPagoRepo
     public function asignacionesAjustes(int $ordenPagoId): array
     {
         $this->ensureCtacteAjustesTable();
-        $st = Db::pdo()->prepare('SELECT movimiento_id, monto_cents FROM orden_pago_ctacte_ajustes WHERE orden_pago_id=:id ORDER BY id');
+        $st = Db::pdo()->prepare("SELECT a.movimiento_id, a.monto_cents
+            FROM orden_pago_ctacte_ajustes a
+            INNER JOIN ordenes_pago o ON o.id=a.orden_pago_id
+            INNER JOIN ctacte_proveedor_movimientos m ON m.id=a.movimiento_id
+            WHERE a.orden_pago_id=:id AND o.proveedor_id=m.proveedor_id
+            ORDER BY a.id");
         $st->execute([':id' => $ordenPagoId]);
         return $st->fetchAll();
     }
@@ -219,7 +224,8 @@ final class OrdenPagoRepo
         $st = Db::pdo()->prepare("SELECT COALESCE(SUM(a.monto_cents), 0)
             FROM orden_pago_ctacte_ajustes a
             INNER JOIN ordenes_pago o ON o.id=a.orden_pago_id AND o.estado='pagada'
-            WHERE a.movimiento_id=:m");
+            INNER JOIN ctacte_proveedor_movimientos m ON m.id=a.movimiento_id
+            WHERE a.movimiento_id=:m AND o.proveedor_id=m.proveedor_id");
         $st->execute([':m' => $movimientoId]);
         return (int)$st->fetchColumn();
     }
@@ -234,7 +240,8 @@ final class OrdenPagoRepo
         $st = Db::pdo()->prepare("SELECT o.proveedor_id, COALESCE(SUM(a.monto_cents), 0) AS total
             FROM orden_pago_ctacte_ajustes a
             INNER JOIN ordenes_pago o ON o.id=a.orden_pago_id AND o.estado='pagada'
-            WHERE o.proveedor_id IN ({$marks})
+            INNER JOIN ctacte_proveedor_movimientos m ON m.id=a.movimiento_id
+            WHERE o.proveedor_id IN ({$marks}) AND o.proveedor_id=m.proveedor_id
             GROUP BY o.proveedor_id");
         $st->execute($ids);
         $out = [];
