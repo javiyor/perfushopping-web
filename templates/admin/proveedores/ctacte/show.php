@@ -132,6 +132,9 @@ $filtroQs = $q !== '' ? '&q=' . urlencode($q) : '';
                             <?php if (!empty($c['es_ajuste'])): ?>
                                 <strong><?= $esCredito ? 'Ajuste crédito' : 'Ajuste débito' ?></strong> <span class="text-muted">#<?= (int)$c['id'] ?></span>
                                 <?php if (trim((string)($c['concepto'] ?? '')) !== ''): ?><div class="small text-muted"><?= htmlspecialchars((string)$c['concepto']) ?></div><?php endif; ?>
+                            <?php elseif (!empty($c['es_op_credito'])): ?>
+                                <strong>Crédito OP</strong> <span class="text-muted"><?= htmlspecialchars((string)($c['codigo'] ?? '')) ?></span>
+                                <?php if (trim((string)($c['concepto'] ?? '')) !== ''): ?><div class="small text-muted"><?= htmlspecialchars((string)$c['concepto']) ?></div><?php endif; ?>
                             <?php else: ?>
                                 <strong><?= htmlspecialchars((string)($c['tipo'] ?? '')) ?></strong>
                                 <span class="text-muted"><?= htmlspecialchars((string)($c['punto_venta'] ?? '') . '-' . (string)($c['numero_desde'] ?? '')) ?></span>
@@ -171,7 +174,7 @@ $filtroQs = $q !== '' ? '&q=' . urlencode($q) : '';
                                    href="/admin/ordenes-pago/nueva?proveedor_id=<?= (int)$proveedorId ?>&proveedor_nombre=<?= urlencode($proveedorNombre) ?>&monto=<?= $c['pendiente'] ?>&compra_ids=<?= (int)$c['id'] ?>"><i class="bi bi-cash-stack"></i></a>
                                 <?php endif; ?>
                             <?php endif; ?>
-                            <?php if (empty($c['es_ajuste'])): ?><a class="btn btn-sm btn-outline-secondary" title="Ver comprobante" href="/admin/compras/<?= (int)$c['id'] ?>"><i class="bi bi-eye"></i></a><?php endif; ?>
+                            <?php if (empty($c['es_ajuste']) && empty($c['es_op_credito'])): ?><a class="btn btn-sm btn-outline-secondary" title="Ver comprobante" href="/admin/compras/<?= (int)$c['id'] ?>"><i class="bi bi-eye"></i></a><?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

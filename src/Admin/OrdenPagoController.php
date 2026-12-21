@@ -301,11 +301,14 @@ final class OrdenPagoController
                 $facturas[(int)$r['id']] = (int)round(((float)($r['imp_total'] ?? 0)) * 100);
             }
             $asignaciones = [];
+            $ctaCteProveedorRepo = new CtaCteProveedorRepo();
             foreach ($compraIds as $cid) {
                 if ($restante <= 0 || !isset($facturas[$cid])) {
                     continue;
                 }
-                $pendiente = $facturas[$cid] - $repo->totalAsignadoCompra($cid);
+                $pendiente = max(0, $facturas[$cid]
+                    - $repo->totalAsignadoCompra($cid)
+                    - $ctaCteProveedorRepo->creditosAplicadosCompra($cid, $proveedorId));
                 $asignado = min($pendiente, $restante);
                 if ($asignado > 0) {
                     $asignaciones[] = ['factura_compra_id' => $cid, 'monto_cents' => $asignado];

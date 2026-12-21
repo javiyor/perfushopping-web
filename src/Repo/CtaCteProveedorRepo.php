@@ -53,6 +53,19 @@ final class CtaCteProveedorRepo
         return (int)$st->fetchColumn();
     }
 
+    /** Credits applied against a purchase debit, used to compute its true remaining amount. */
+    public function creditosAplicadosCompra(int $facturaCompraId, int $proveedorId): int
+    {
+        if ($facturaCompraId <= 0 || $proveedorId <= 0) return 0;
+        $this->ensureCreditApplicationsTable();
+        $st = Db::pdo()->prepare("SELECT COALESCE(SUM(a.monto_cents), 0)
+            FROM ctacte_proveedor_credito_aplicaciones a
+            INNER JOIN ctacte_proveedor_movimientos d ON d.id=a.debito_movimiento_id
+            WHERE d.proveedor_id=:p AND d.tipo='debito' AND d.origen='compra' AND d.origen_id=:c");
+        $st->execute([':p' => $proveedorId, ':c' => $facturaCompraId]);
+        return (int)$st->fetchColumn();
+    }
+
     /** Apply selected, unused account credits against selected debit documents. */
     public function aplicarCreditosPendientes(int $proveedorId, array $creditoIds, array $debitoIds, int $adminId): int
     {
@@ -127,7 +140,12 @@ final class CtaCteProveedorRepo
             $insert = $pdo->prepare('INSERT INTO ctacte_proveedor_credito_aplicaciones (proveedor_id, credito_movimiento_id, debito_movimiento_id, monto_cents, created_by) VALUES (:p,:c,:d,:m,:u)');
             $totalApplied = 0;
             foreach ($creditoIds as $creditId) {
-                $creditRemaining = max(0, (int)$movements[$creditId]['monto_cents'] - ($usedCredit[$creditId] ?? 0));
+                $creditMovement = $movements[$creditId];
+                $alreadyAssigned = (int)($usedCredit[$creditId] ?? 0);
+                if ((string)($creditMovement['origen'] ?? '') === 'op') {
+                    $alreadyAssigned += $orderRepo->totalAsignadoOrdenPagoCompra((int)$creditMovement['origen_id'], $proveedorId);
+                }
+                $creditRemaining = max(0, (int)$creditMovement['monto_cents'] - $alreadyAssigned);
                 foreach ($debitoIds as $debitId) {
                     if ($creditRemaining <= 0) break;
                     $amount = min($creditRemaining, $debitRemaining[$debitId] ?? 0);
@@ -151,6 +169,14 @@ final class CtaCteProveedorRepo
     {
         $origin = (string)($movement['origen'] ?? '');
         if ($origin === 'ajuste') return true;
+        if ($origin === 'op') {
+            $st = Db::pdo()->prepare("SELECT proveedor_id, estado FROM ordenes_pago WHERE id = :id LIMIT 1");
+            $st->execute([':id' => (int)($movement['origen_id'] ?? 0)]);
+            $order = $st->fetch();
+            return $order
+                && (int)($order['proveedor_id'] ?? 0) === $proveedorId
+                && (string)($order['estado'] ?? '') === 'pagada';
+        }
         if ($origin !== 'compra') return false;
         $doc = $purchaseDocs[(int)($movement['origen_id'] ?? 0)] ?? null;
         return $doc && (int)$doc['idprovee'] === $proveedorId && (string)($doc['estado'] ?? '') !== 'anulada'
@@ -283,6 +309,8 @@ final class CtaCteProveedorRepo
                 SELECT opc.factura_compra_id, SUM(opc.monto_cents) AS total
                 FROM orden_pago_compras opc
                 INNER JOIN ordenes_pago o ON o.id=opc.orden_pago_id AND o.estado='pagada'
+                INNER JOIN factura_compra fc ON fc.id=opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
+                WHERE o.proveedor_id = fc.idprovee
                 GROUP BY opc.factura_compra_id
             ) asig ON asig.factura_compra_id = fc.id
             LEFT JOIN ctacte_proveedor_movimientos dm ON dm.origen='compra' AND dm.origen_id=fc.id AND dm.proveedor_id=fc.idprovee AND dm.tipo='debito'
@@ -315,7 +343,12 @@ final class CtaCteProveedorRepo
         $creditByProvider = [];
         foreach ($credits->fetchAll(\PDO::FETCH_NUM) ?: [] as $row) $creditByProvider[(int)$row[0]] = (int)$row[1];
 
-        $assigned = Db::pdo()->prepare("SELECT o.proveedor_id, SUM(opc.monto_cents) AS total, fc.tipo FROM orden_pago_compras opc INNER JOIN ordenes_pago o ON o.id=opc.orden_pago_id AND o.estado='pagada' INNER JOIN factura_compra fc ON fc.id=opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada' WHERE o.proveedor_id IN ({$marks}) GROUP BY o.proveedor_id, fc.tipo");
+        $assigned = Db::pdo()->prepare("SELECT o.proveedor_id, SUM(opc.monto_cents) AS total, fc.tipo
+            FROM orden_pago_compras opc
+            INNER JOIN ordenes_pago o ON o.id=opc.orden_pago_id AND o.estado='pagada'
+            INNER JOIN factura_compra fc ON fc.id=opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
+            WHERE o.proveedor_id IN ({$marks}) AND o.proveedor_id = fc.idprovee
+            GROUP BY o.proveedor_id, fc.tipo");
         $assigned->execute($ids);
         $assignedByProvider = [];
         foreach ($assigned->fetchAll() ?: [] as $row) {
@@ -597,6 +630,7 @@ final class CtaCteProveedorRepo
     public function sincronizarAsignaciones(?int $proveedorId = null): int
     {
         $pdo = Db::pdo();
+        $this->ensureCreditApplicationsTable();
 
         if ($proveedorId !== null) {
             $pids = [$proveedorId];
@@ -609,7 +643,8 @@ final class CtaCteProveedorRepo
                     FROM orden_pago_compras opc
                     INNER JOIN ordenes_pago op ON op.id=opc.orden_pago_id AND op.estado='pagada'
                     INNER JOIN factura_compra fc ON fc.id = opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
-                    WHERE UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%'
+                    WHERE op.proveedor_id=fc.idprovee
+                      AND UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%'
                     GROUP BY opc.orden_pago_id
                 ) x ON x.orden_pago_id = o.id
                 WHERE o.proveedor_id IS NOT NULL AND o.estado = 'pagada'
@@ -644,14 +679,34 @@ final class CtaCteProveedorRepo
             $opIds = array_column($ops, 'id');
             $in = implode(',', array_map('intval', $opIds));
             $asigOp = [];
-            foreach ($pdo->query("SELECT opc.orden_pago_id, COALESCE(SUM(opc.monto_cents), 0) AS t FROM orden_pago_compras opc INNER JOIN ordenes_pago op ON op.id=opc.orden_pago_id AND op.estado='pagada' INNER JOIN factura_compra fc ON fc.id=opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada' WHERE opc.orden_pago_id IN ($in) AND UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%' GROUP BY opc.orden_pago_id")->fetchAll() as $r) {
+            foreach ($pdo->query("SELECT opc.orden_pago_id, COALESCE(SUM(opc.monto_cents), 0) AS t
+                FROM orden_pago_compras opc
+                INNER JOIN ordenes_pago op ON op.id=opc.orden_pago_id AND op.estado='pagada'
+                INNER JOIN factura_compra fc ON fc.id=opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
+                WHERE opc.orden_pago_id IN ($in) AND op.proveedor_id=fc.idprovee
+                  AND UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%'
+                GROUP BY opc.orden_pago_id")->fetchAll() as $r) {
                 $asigOp[(int)$r['orden_pago_id']] = (int)$r['t'];
             }
             $factIds = array_column($facts, 'id');
             $inF = implode(',', array_map('intval', $factIds));
             $asigFact = [];
-            foreach ($pdo->query("SELECT opc.factura_compra_id, COALESCE(SUM(opc.monto_cents), 0) AS t FROM orden_pago_compras opc INNER JOIN ordenes_pago op ON op.id=opc.orden_pago_id AND op.estado='pagada' WHERE opc.factura_compra_id IN ($inF) GROUP BY opc.factura_compra_id")->fetchAll() as $r) {
+            foreach ($pdo->query("SELECT opc.factura_compra_id, COALESCE(SUM(opc.monto_cents), 0) AS t
+                FROM orden_pago_compras opc
+                INNER JOIN ordenes_pago op ON op.id=opc.orden_pago_id AND op.estado='pagada'
+                INNER JOIN factura_compra fc ON fc.id=opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
+                WHERE opc.factura_compra_id IN ($inF) AND op.proveedor_id=fc.idprovee
+                GROUP BY opc.factura_compra_id")->fetchAll() as $r) {
                 $asigFact[(int)$r['factura_compra_id']] = (int)$r['t'];
+            }
+            foreach ($pdo->query("SELECT d.origen_id AS factura_compra_id, COALESCE(SUM(a.monto_cents), 0) AS t
+                FROM ctacte_proveedor_credito_aplicaciones a
+                INNER JOIN ctacte_proveedor_movimientos d ON d.id=a.debito_movimiento_id
+                WHERE d.proveedor_id=" . (int)$pid . " AND d.tipo='debito' AND d.origen='compra'
+                  AND d.origen_id IN ($inF)
+                GROUP BY d.origen_id")->fetchAll() as $r) {
+                $facturaId = (int)$r['factura_compra_id'];
+                $asigFact[$facturaId] = ($asigFact[$facturaId] ?? 0) + (int)$r['t'];
             }
 
             $pdo->beginTransaction();
@@ -793,6 +848,41 @@ final class CtaCteProveedorRepo
                     'es_ajuste' => true,
                     'movimiento_id' => $movementId,
                     'concepto' => (string)($adjustment['concepto'] ?? ''),
+                    'vencido_cents' => 0,
+                    'vencido' => 0,
+                ];
+            }
+
+            $opCredits = $pdo->prepare("SELECT m.id, m.origen_id, m.monto_cents, m.concepto, m.created_at, o.codigo
+                FROM ctacte_proveedor_movimientos m
+                INNER JOIN ordenes_pago o ON o.id=m.origen_id AND o.estado='pagada' AND o.proveedor_id=m.proveedor_id
+                WHERE m.proveedor_id=:p AND m.tipo='credito' AND m.origen='op'
+                ORDER BY m.created_at ASC, m.id ASC");
+            $opCredits->execute([':p' => $proveedorId]);
+            foreach ($opCredits->fetchAll() ?: [] as $opCredit) {
+                $movementId = (int)$opCredit['id'];
+                $orderId = (int)$opCredit['origen_id'];
+                $totalCents = max(0, (int)$opCredit['monto_cents']);
+                $assignedCents = (new OrdenPagoRepo())->totalAsignadoOrdenPagoCompra($orderId, $proveedorId);
+                $appliedCents = $this->creditosAplicadosDesde($movementId);
+                $pendingCents = max(0, $totalCents - $assignedCents - $appliedCents);
+                if ($pendingCents <= 0) continue;
+                $out[] = [
+                    'id' => $movementId,
+                    'tipo' => 'Pago OP',
+                    'punto_venta' => '',
+                    'numero_desde' => '',
+                    'fecha' => $opCredit['created_at'],
+                    'imp_total' => $pendingCents / 100,
+                    'cronograma' => [],
+                    'vencimiento' => null,
+                    'estado' => 'Crédito pendiente',
+                    'pendiente' => $pendingCents / 100,
+                    'es_credito' => true,
+                    'es_op_credito' => true,
+                    'movimiento_id' => $movementId,
+                    'codigo' => (string)($opCredit['codigo'] ?? ''),
+                    'concepto' => (string)($opCredit['concepto'] ?? ''),
                     'vencido_cents' => 0,
                     'vencido' => 0,
                 ];

@@ -80,7 +80,13 @@ final class OrdenPagoRepo
 
     public function asignacionesCompras(int $ordenPagoId): array
     {
-        $st = Db::pdo()->prepare('SELECT factura_compra_id, monto_cents FROM orden_pago_compras WHERE orden_pago_id=:id ORDER BY id');
+        $st = Db::pdo()->prepare("SELECT opc.factura_compra_id, opc.monto_cents
+            FROM orden_pago_compras opc
+            INNER JOIN ordenes_pago o ON o.id = opc.orden_pago_id
+            INNER JOIN factura_compra fc ON fc.id = opc.factura_compra_id
+            WHERE opc.orden_pago_id = :id AND o.proveedor_id = fc.idprovee
+              AND COALESCE(fc.estado, '') <> 'anulada'
+            ORDER BY opc.id");
         $st->execute([':id' => $ordenPagoId]);
         return $st->fetchAll();
     }
@@ -186,8 +192,23 @@ final class OrdenPagoRepo
             FROM orden_pago_compras opc
             INNER JOIN ordenes_pago o ON o.id = opc.orden_pago_id AND o.estado = 'pagada'
             INNER JOIN factura_compra fc ON fc.id = opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
-            WHERE opc.factura_compra_id = :c AND UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%'");
+            WHERE opc.factura_compra_id = :c AND o.proveedor_id = fc.idprovee
+              AND UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%'");
         $st->execute([':c' => $facturaCompraId]);
+        return (int)$st->fetchColumn();
+    }
+
+    /** Total of paid-order allocations that belong to this supplier and remain linked to active invoices. */
+    public function totalAsignadoOrdenPagoCompra(int $ordenPagoId, int $proveedorId): int
+    {
+        if ($ordenPagoId <= 0 || $proveedorId <= 0) return 0;
+        $st = Db::pdo()->prepare("SELECT COALESCE(SUM(opc.monto_cents), 0)
+            FROM orden_pago_compras opc
+            INNER JOIN ordenes_pago o ON o.id = opc.orden_pago_id AND o.estado = 'pagada'
+            INNER JOIN factura_compra fc ON fc.id = opc.factura_compra_id AND COALESCE(fc.estado, '') <> 'anulada'
+            WHERE opc.orden_pago_id = :op AND o.proveedor_id = :p AND fc.idprovee = :p
+              AND UPPER(fc.tipo) NOT LIKE '%NOTA%CR%DITO%' AND UPPER(fc.tipo) NOT LIKE 'NC%'");
+        $st->execute([':op' => $ordenPagoId, ':p' => $proveedorId]);
         return (int)$st->fetchColumn();
     }
 
