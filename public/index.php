@@ -46,6 +46,7 @@ use Perfushopping\Web\Admin\ImportController as AdminImportController;
 use Perfushopping\Web\Admin\PriceUpdateController as AdminPriceUpdateController;
 use Perfushopping\Web\Admin\PromoTarjetaController as AdminPromoTarjetaController;
 use Perfushopping\Web\Admin\DepartamentoController as AdminDepartamentoController;
+use Perfushopping\Web\Admin\DepositoController as AdminDepositoController;
 use Perfushopping\Web\Admin\CustomerController as AdminCustomerController;
 use Perfushopping\Web\Admin\ProveedorController as AdminProveedorController;
 use Perfushopping\Web\Admin\PresupuestoController as AdminPresupuestoController;
@@ -376,6 +377,9 @@ $router->post('/admin/formas-pago/delete', [AdminFormaPagoController::class, 'de
 $router->get('/admin/departamentos', [AdminDepartamentoController::class, 'index']);
 $router->post('/admin/departamentos/save', [AdminDepartamentoController::class, 'save']);
 $router->post('/admin/departamentos/delete', [AdminDepartamentoController::class, 'delete']);
+$router->get('/admin/depositos', [AdminDepositoController::class, 'index']);
+$router->post('/admin/depositos/save', [AdminDepositoController::class, 'save']);
+$router->post('/admin/depositos/delete', [AdminDepositoController::class, 'delete']);
 $router->get('/admin/clientes', [AdminCustomerController::class, 'index']);
 $router->get('/admin/clientes/(?P<id>\d+)', [AdminCustomerController::class, 'detail']);
 $router->post('/admin/clientes/nota', [AdminCustomerController::class, 'addNota']);
