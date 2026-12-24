@@ -89,6 +89,9 @@ if ($cheque['tipo'] === 'tercero') {
             <div class="card-header bg-white fw-semibold">Acciones</div>
             <div class="card-body">
                 <div class="d-grid gap-2">
+                    <?php if (!empty($puedeEditar)): ?>
+                        <a class="btn btn-outline-primary btn-sm" href="/admin/cheques/<?= (int)$cheque['id'] ?>/editar"><i class="bi bi-pencil"></i> Editar datos</a>
+                    <?php endif; ?>
                     <?php foreach ($estadosPermitidos as $est => $label): ?>
                         <?php if ($est === ($cheque['estado'] ?? '')) continue; ?>
                         <form method="post" action="/admin/cheques/estado">
@@ -101,7 +104,7 @@ if ($cheque['tipo'] === 'tercero') {
                             </div>
                         </form>
                     <?php endforeach; ?>
-                    <?php if (($cheque['tipo'] ?? '') === 'tercero' && ($cheque['estado'] ?? '') === 'anulado'): ?>
+                    <?php if (!empty($puedeEliminar)): ?>
                         <form method="post" action="/admin/cheques/eliminar" onsubmit="return confirm('¿Eliminar definitivamente el cheque #<?= (int)$cheque['id'] ?>?');">
                             <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
                             <input type="hidden" name="id" value="<?= (int)$cheque['id'] ?>" />

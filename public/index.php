@@ -585,6 +585,8 @@ $router->get('/admin/cheques/emitir', [AdminChequeController::class, 'emitirForm
 $router->post('/admin/cheques/emitir/guardar', [AdminChequeController::class, 'emitirStore']);
 $router->get('/admin/cheques/buscar-proveedores', [AdminChequeController::class, 'searchProveedores']);
 $router->get('/admin/cheques/(?P<id>\d+)', [AdminChequeController::class, 'show']);
+$router->get('/admin/cheques/(?P<id>\d+)/editar', [AdminChequeController::class, 'editForm']);
+$router->post('/admin/cheques/guardar', [AdminChequeController::class, 'update']);
 $router->post('/admin/cheques/estado', [AdminChequeController::class, 'estado']);
 $router->post('/admin/cheques/eliminar', [AdminChequeController::class, 'eliminar']);
 

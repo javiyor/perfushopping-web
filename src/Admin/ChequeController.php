@@ -20,7 +20,7 @@ final class ChequeController
         $adminUser = $auth->requirePermiso('cheques');
 
         $tipo = trim((string)($_GET['tipo'] ?? ''));
-        $estado = trim((string)($_GET['estado'] ?? ''));
+        $estado = trim((string)($_GET['estado'] ?? 'emitido'));
         $q = trim((string)($_GET['q'] ?? ''));
         $sort = trim((string)($_GET['sort'] ?? 'vencimiento'));
         $order = strtolower(trim((string)($_GET['order'] ?? 'asc')));
@@ -108,9 +108,90 @@ final class ChequeController
             'adminUser' => $adminUser,
             'cheque' => $cheque,
             'movimientos' => $movimientos,
+            'puedeEditar' => $repo->puedeEditar($id),
+            'puedeEliminar' => $repo->puedeEliminar($id),
             'csrf' => Csrf::token(),
             'pageTitle' => 'Cheque #' . $id,
         ]);
+    }
+
+    public function editForm(array $params): void
+    {
+        $adminUser = (new AdminAuthService())->requirePermiso('cheques');
+        $id = (int)($params['id'] ?? 0);
+        $repo = new ChequeRepo();
+        try {
+            $cheque = $repo->assertEditable($id);
+        } catch (\Throwable $e) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
+            Response::redirect('/admin/cheques/' . $id);
+        }
+
+        echo View::adminPage('admin/cheques/edit.php', [
+            'adminUser' => $adminUser,
+            'cheque' => $cheque,
+            'bancos' => (new BancoCuentaRepo())->findAll(),
+            'csrf' => Csrf::token(),
+            'pageTitle' => 'Editar cheque #' . $id,
+        ]);
+    }
+
+    public function update(array $params): void
+    {
+        $adminUser = (new AdminAuthService())->requirePermiso('cheques');
+        Csrf::check($_POST['_csrf'] ?? null);
+        $id = (int)($_POST['id'] ?? 0);
+        $repo = new ChequeRepo();
+        try {
+            $cheque = $repo->assertEditable($id);
+            $rawMonto = trim((string)($_POST['monto'] ?? ''));
+            if (str_contains($rawMonto, ',') && str_contains($rawMonto, '.')) {
+                $rawMonto = strrpos($rawMonto, ',') > strrpos($rawMonto, '.')
+                    ? str_replace(',', '.', str_replace('.', '', $rawMonto))
+                    : str_replace(',', '', $rawMonto);
+            } else {
+                $rawMonto = str_replace(',', '.', $rawMonto);
+            }
+            $montoCents = is_numeric($rawMonto) ? (int)round((float)$rawMonto * 100) : 0;
+            $fechaEmision = trim((string)($_POST['fecha_emision'] ?? ''));
+            $fechaVencimiento = trim((string)($_POST['fecha_vencimiento'] ?? ''));
+            if ($montoCents <= 0 || !$this->fechaValida($fechaEmision) || ($fechaVencimiento !== '' && !$this->fechaValida($fechaVencimiento))) {
+                throw new \RuntimeException('Ingresá un monto positivo y fechas válidas.');
+            }
+
+            $bancoCuentaId = (int)($_POST['banco_cuenta_id'] ?? 0) ?: null;
+            $cuentaBanco = null;
+            if ($bancoCuentaId !== null) {
+                $cuentaBanco = (new BancoCuentaRepo())->findById($bancoCuentaId);
+                if (!$cuentaBanco) throw new \RuntimeException('La cuenta bancaria seleccionada no existe.');
+            }
+            if (($cheque['tipo'] ?? '') === 'propio' && $bancoCuentaId === null) {
+                throw new \RuntimeException('Seleccioná la cuenta bancaria del cheque propio.');
+            }
+
+            $numero = trim((string)($_POST['numero_cheque'] ?? ''));
+            if ($numero === '') throw new \RuntimeException('Ingresá el número de cheque.');
+            $bancoEmisor = trim((string)($_POST['banco_emisor'] ?? ''));
+            if ($bancoEmisor === '' && $cuentaBanco) $bancoEmisor = trim((string)($cuentaBanco['banco'] ?? ''));
+            $repo->updateFicha($id, [
+                'banco_emisor' => $bancoEmisor !== '' ? $bancoEmisor : null,
+                'numero_cheque' => $numero,
+                'titular' => trim((string)($_POST['titular'] ?? '')) ?: null,
+                'cuit_titular' => trim((string)($_POST['cuit_titular'] ?? '')) ?: null,
+                'quien_entrego' => trim((string)($_POST['quien_entrego'] ?? '')) ?: null,
+                'monto_cents' => $montoCents,
+                'fecha_emision' => $fechaEmision,
+                'fecha_vencimiento' => $fechaVencimiento !== '' ? $fechaVencimiento : null,
+                'banco_cuenta_id' => $bancoCuentaId,
+                'concepto' => trim((string)($_POST['concepto'] ?? '')) ?: null,
+            ]);
+            $repo->agregarMovimiento($id, 'modificado', null, null, 'Datos del cheque actualizados', (int)$adminUser['id']);
+            $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Datos del cheque actualizados.'];
+            Response::redirect('/admin/cheques/' . $id);
+        } catch (\Throwable $e) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'No se pudo editar el cheque: ' . $e->getMessage()];
+            Response::redirect('/admin/cheques/' . $id . '/editar');
+        }
     }
 
     public function emitirForm(array $params): void
@@ -270,18 +351,19 @@ final class ChequeController
 
         $id = (int)($_POST['id'] ?? 0);
         $repo = new ChequeRepo();
-        $cheque = $repo->findById($id);
-        if (!$cheque) {
-            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Cheque no encontrado.'];
-            Response::redirect('/admin/cheques');
-        }
-        if (($cheque['tipo'] ?? '') !== 'tercero' || ($cheque['estado'] ?? '') !== 'anulado') {
-            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Sólo se pueden eliminar cheques de terceros anulados.'];
+        try {
+            $repo->delete($id);
+            $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Cheque #' . $id . ' eliminado.'];
+        } catch (\Throwable $e) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
             Response::redirect('/admin/cheques/' . $id);
         }
-
-        $repo->delete($id);
-        $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Cheque #' . $id . ' eliminado.'];
         Response::redirect('/admin/cheques');
+    }
+
+    private function fechaValida(string $fecha): bool
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+        return $date !== false && $date->format('Y-m-d') === $fecha;
     }
 }

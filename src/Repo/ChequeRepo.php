@@ -7,6 +7,13 @@ use Perfushopping\Web\Infra\Db;
 
 final class ChequeRepo
 {
+    private const REFERENCE_COLUMNS = [
+        'factura_pagos' => ['cheque_id'],
+        'orden_pago_pagos' => ['cheque_id'],
+        'recibo_pagos' => ['cheque_id'],
+        'gastos' => ['cheque_id'],
+    ];
+
     private const SORT_MAP = [
         'id' => 'c.id',
         'titular' => 'c.titular',
@@ -167,8 +174,107 @@ final class ChequeRepo
     /** Elimina un cheque y sus movimientos (solo para gastos propios emitidos). */
     public function delete(int $id): void
     {
+        $cheque = $this->findById($id);
+        if (!$cheque) {
+            throw new \RuntimeException('Cheque no encontrado.');
+        }
+        if (in_array((string)($cheque['estado'] ?? ''), ['depositado', 'cobrado', 'rechazado', 'entregado', 'compensado', 'debitado'], true)) {
+            throw new \RuntimeException('No se puede eliminar un cheque procesado.');
+        }
+        $references = $this->referenciasExternas($id);
+        if ($references) {
+            throw new \RuntimeException('No se puede eliminar: el cheque está vinculado a ' . implode(', ', $references) . '.');
+        }
         Db::pdo()->prepare('DELETE FROM cheque_movimientos WHERE cheque_id = :i')->execute([':i' => $id]);
         Db::pdo()->prepare('DELETE FROM cheques WHERE id = :i LIMIT 1')->execute([':i' => $id]);
+    }
+
+    /** @return array<string,mixed> */
+    public function assertEditable(int $id): array
+    {
+        $cheque = $this->findById($id);
+        if (!$cheque) {
+            throw new \RuntimeException('Cheque no encontrado.');
+        }
+        $editableStates = ($cheque['tipo'] ?? '') === 'propio' ? ['emitido'] : ['en_cartera'];
+        if (!in_array((string)($cheque['estado'] ?? ''), $editableStates, true)) {
+            throw new \RuntimeException('Solo se pueden editar cheques propios emitidos o cheques de terceros en cartera.');
+        }
+        $references = $this->referenciasExternas($id);
+        if ($references) {
+            throw new \RuntimeException('No se puede editar: el cheque ya está vinculado a ' . implode(', ', $references) . '.');
+        }
+        return $cheque;
+    }
+
+    public function puedeEditar(int $id): bool
+    {
+        try {
+            $this->assertEditable($id);
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    public function puedeEliminar(int $id): bool
+    {
+        $cheque = $this->findById($id);
+        if (!$cheque || in_array((string)($cheque['estado'] ?? ''), ['depositado', 'cobrado', 'rechazado', 'entregado', 'compensado', 'debitado'], true)) {
+            return false;
+        }
+        return !$this->referenciasExternas($id);
+    }
+
+    public function updateFicha(int $id, array $data): void
+    {
+        $this->assertEditable($id);
+        $st = Db::pdo()->prepare('UPDATE cheques
+            SET banco_emisor=:banco, numero_cheque=:numero, titular=:titular, cuit_titular=:cuit,
+                quien_entrego=:quien, monto_cents=:monto, fecha_emision=:fecha_emi,
+                fecha_vencimiento=:fecha_ven, banco_cuenta_id=:banco_cta, concepto=:concepto, updated_at=NOW()
+            WHERE id=:id LIMIT 1');
+        $st->execute([
+            ':banco' => $data['banco_emisor'] ?? null,
+            ':numero' => $data['numero_cheque'] ?? null,
+            ':titular' => $data['titular'] ?? null,
+            ':cuit' => $data['cuit_titular'] ?? null,
+            ':quien' => $data['quien_entrego'] ?? null,
+            ':monto' => (int)($data['monto_cents'] ?? 0),
+            ':fecha_emi' => $data['fecha_emision'] ?? date('Y-m-d'),
+            ':fecha_ven' => $data['fecha_vencimiento'] ?? null,
+            ':banco_cta' => $data['banco_cuenta_id'] ?? null,
+            ':concepto' => $data['concepto'] ?? null,
+            ':id' => $id,
+        ]);
+    }
+
+    /** @return string[] */
+    private function referenciasExternas(int $id): array
+    {
+        $pdo = Db::pdo();
+        $columnExists = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:table AND COLUMN_NAME=:column');
+        $references = [];
+        foreach (self::REFERENCE_COLUMNS as $table => $columns) {
+            foreach ($columns as $column) {
+                $columnExists->execute([':table' => $table, ':column' => $column]);
+                if ((int)$columnExists->fetchColumn() === 0) continue;
+                $st = $pdo->prepare('SELECT 1 FROM `' . $table . '` WHERE `' . $column . '`=:id LIMIT 1');
+                $st->execute([':id' => $id]);
+                if ($st->fetchColumn() !== false) $references[] = $table;
+            }
+        }
+
+        $hasBankSource = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\'banco_movimientos\' AND COLUMN_NAME=:column');
+        $hasBankSource->execute([':column' => 'origen']);
+        $hasBankId = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\'banco_movimientos\' AND COLUMN_NAME=:column');
+        $hasBankId->execute([':column' => 'origen_id']);
+        if ((int)$hasBankSource->fetchColumn() > 0 && (int)$hasBankId->fetchColumn() > 0) {
+            $st = $pdo->prepare("SELECT 1 FROM banco_movimientos WHERE origen='cheque' AND origen_id=:id LIMIT 1");
+            $st->execute([':id' => $id]);
+            if ($st->fetchColumn() !== false) $references[] = 'banco_movimientos';
+        }
+        return array_values(array_unique($references));
     }
 
     /** Actualiza los datos de un cheque propio emitido por un gasto. */

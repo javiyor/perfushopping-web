@@ -95,7 +95,7 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
                             <?= $th('emision', 'Emisión') ?>
                             <?= $th('vencimiento', 'Vencimiento') ?>
                             <th>Estado</th>
-                            <th style="width:36px"></th>
+                            <th style="width:72px"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -119,7 +119,10 @@ $renderTabla = static function (array $rows, string $tipoTabla) use ($th, $esEnF
                                         <?php endif; ?>
                                     </td>
                                     <td><span class="badge bg-<?= $badgeMap[$c['estado'] ?? 'en_cartera'] ?? 'secondary' ?>"><?= htmlspecialchars((string)($c['estado'] ?? '')) ?></span></td>
-                                    <td><a class="btn btn-sm btn-outline-secondary py-0 px-1" href="/admin/cheques/<?= (int)($c['id'] ?? 0) ?>"><i class="bi bi-eye"></i></a></td>
+                                    <td class="text-nowrap">
+                                        <a class="btn btn-sm btn-outline-secondary py-0 px-1" href="/admin/cheques/<?= (int)($c['id'] ?? 0) ?>" title="Ver"><i class="bi bi-eye"></i></a>
+                                        <a class="btn btn-sm btn-outline-primary py-0 px-1" href="/admin/cheques/<?= (int)($c['id'] ?? 0) ?>/editar" title="Editar"><i class="bi bi-pencil"></i></a>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
