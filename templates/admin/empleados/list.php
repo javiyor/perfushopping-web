@@ -6,6 +6,7 @@
     <div class="d-flex gap-2">
         <a class="btn btn-outline-primary btn-sm" href="/admin/empleados/comisiones"><i class="bi bi-graph-up"></i> Comisiones</a>
         <a class="btn btn-outline-primary btn-sm" href="/admin/empleados/horas"><i class="bi bi-clock-history"></i> Horas</a>
+        <a class="btn btn-outline-primary btn-sm" href="/admin/empleados/vacaciones"><i class="bi bi-calendar-heart"></i> Vacaciones</a>
         <a class="btn btn-outline-primary btn-sm" href="/admin/empleados/liquidar"><i class="bi bi-calculator"></i> Liquidar sueldo</a>
         <a class="btn btn-outline-secondary btn-sm" href="/admin/empleados/liquidaciones"><i class="bi bi-list-ul"></i> Liquidaciones</a>
         <a class="btn btn-accent btn-sm" href="/admin/empleados/nuevo"><i class="bi bi-plus-lg"></i> Nueva config</a>
@@ -20,6 +21,7 @@
                 <tr>
                     <th>Empleado</th>
                     <th>Rol</th>
+                    <th>Ingreso</th>
                     <th>Tipo</th>
                     <th class="text-end">Sueldo base</th>
                     <th class="text-end">Valor hora</th>
@@ -30,12 +32,13 @@
             </thead>
             <tbody>
                 <?php if (!$empleados): ?>
-                <tr><td colspan="8" class="text-muted text-center py-3">Sin configuraciones. Creá una nueva.</td></tr>
+                <tr><td colspan="9" class="text-muted text-center py-3">Sin configuraciones. Creá una nueva.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($empleados as $emp): ?>
                 <tr>
                     <td class="fw-semibold"><?= htmlspecialchars($emp['nombre'] ?? $emp['username'] ?? '') ?></td>
                     <td><?= htmlspecialchars($emp['rol'] ?? '') ?></td>
+                    <td><?= !empty($emp['fecha_ingreso']) ? htmlspecialchars(date('d/m/Y', strtotime((string)$emp['fecha_ingreso']))) : '<span class="text-warning">Pendiente</span>' ?></td>
                     <td><?= htmlspecialchars($emp['tipo'] ?? '-') ?></td>
                     <td class="text-end"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($emp['sueldo_base_cents'] ?? 0)) ?></td>
                     <td class="text-end"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($emp['valor_hora_cents'] ?? 0)) ?></td>

@@ -66,6 +66,33 @@
                         <input class="form-control form-control-sm" name="cuil" value="<?= htmlspecialchars($config['cuil'] ?? '') ?>" maxlength="20" />
                     </div>
                     <div class="mb-3">
+                        <label class="form-label small fw-semibold">Fecha de ingreso</label>
+                        <input class="form-control form-control-sm" type="date" name="fecha_ingreso" value="<?= htmlspecialchars((string)($config['fecha_ingreso'] ?? '')) ?>" />
+                        <div class="form-text">Necesaria para calcular vacaciones. No se completa automáticamente.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Horario habitual / reintegro</label>
+                        <input class="form-control form-control-sm" name="horario_habitual" value="<?= htmlspecialchars((string)($config['horario_habitual'] ?? '')) ?>" maxlength="120" placeholder="Ej.: lunes a viernes 08:00–12:00" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Días de descanso semanal</label>
+                        <input class="form-control form-control-sm" name="dias_descanso" value="<?= htmlspecialchars((string)($config['dias_descanso'] ?? '')) ?>" maxlength="40" placeholder="Ej.: domingo o sábado,domingo" />
+                        <div class="form-text">Se usa para sugerir el inicio y la reincorporación; dejalo vacío si falta confirmar.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Teléfono / WhatsApp</label>
+                        <input class="form-control form-control-sm" name="telefono" value="<?= htmlspecialchars((string)($config['telefono'] ?? '')) ?>" maxlength="40" placeholder="Ej.: +54 9 ..." />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Sucursal de trabajo</label>
+                        <select class="form-select form-select-sm" name="sucursal_trabajo_id">
+                            <option value="0">Sin sucursal asignada</option>
+                            <?php foreach (($sucursales ?? []) as $sucursal): ?>
+                                <option value="<?= (int)$sucursal['id'] ?>" <?= (int)($config['sucursal_trabajo_id'] ?? 0) === (int)$sucursal['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string)($sucursal['nomsuc'] ?? '')) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label small fw-semibold">Banco</label>
                         <input class="form-control form-control-sm" name="banco" value="<?= htmlspecialchars($config['banco'] ?? '') ?>" />
                     </div>

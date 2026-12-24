@@ -65,6 +65,8 @@ use Perfushopping\Web\Admin\OrdenCompraController as AdminOrdenCompraController;
 use Perfushopping\Web\Admin\CajaController as AdminCajaController;
 use Perfushopping\Web\Admin\ArcaController as AdminArcaController;
 use Perfushopping\Web\Admin\EmpleadoController as AdminEmpleadoController;
+use Perfushopping\Web\Admin\EmpleadoTareaController as AdminEmpleadoTareaController;
+use Perfushopping\Web\Admin\VacacionesController as AdminVacacionesController;
 use Perfushopping\Web\Admin\ProveedorCtaCteController as AdminProveedorCtaCteController;
 use Perfushopping\Web\Admin\WebOrderController as AdminWebOrderController;
 use Perfushopping\Web\Admin\WebUserController as AdminWebUserController;
@@ -395,6 +397,7 @@ $router->get('/admin/proveedores/ctacte', [AdminProveedorCtaCteController::class
 $router->post('/admin/proveedores/ctacte/sincronizar', [AdminProveedorCtaCteController::class, 'sincronizar']);
 $router->post('/admin/proveedores/ctacte/ajuste/guardar', [AdminProveedorCtaCteController::class, 'guardarAjuste']);
 $router->post('/admin/proveedores/ctacte/aplicar-creditos', [AdminProveedorCtaCteController::class, 'aplicarCreditos']);
+$router->post('/admin/proveedores/ctacte/desimputar-anticipo', [AdminProveedorCtaCteController::class, 'desimputarAnticipo']);
 $router->get('/admin/proveedores/ctacte/(?P<id>\d+)', [AdminProveedorCtaCteController::class, 'movimientos']);
 $router->get('/admin/presupuestos', [AdminPresupuestoController::class, 'index']);
 $router->get('/admin/presupuestos/nuevo', [AdminPresupuestoController::class, 'create']);
@@ -584,9 +587,9 @@ $router->get('/admin/cheques', [AdminChequeController::class, 'index']);
 $router->get('/admin/cheques/emitir', [AdminChequeController::class, 'emitirForm']);
 $router->post('/admin/cheques/emitir/guardar', [AdminChequeController::class, 'emitirStore']);
 $router->get('/admin/cheques/buscar-proveedores', [AdminChequeController::class, 'searchProveedores']);
-$router->get('/admin/cheques/(?P<id>\d+)', [AdminChequeController::class, 'show']);
 $router->get('/admin/cheques/(?P<id>\d+)/editar', [AdminChequeController::class, 'editForm']);
 $router->post('/admin/cheques/guardar', [AdminChequeController::class, 'update']);
+$router->get('/admin/cheques/(?P<id>\d+)', [AdminChequeController::class, 'show']);
 $router->post('/admin/cheques/estado', [AdminChequeController::class, 'estado']);
 $router->post('/admin/cheques/eliminar', [AdminChequeController::class, 'eliminar']);
 
@@ -668,6 +671,17 @@ $router->get('/admin/ordenes-pago/deuda-proveedor', [AdminOrdenPagoController::c
 
 // Admin - Empleados / Sueldos
 $router->get('/admin/empleados', [AdminEmpleadoController::class, 'index']);
+$router->get('/admin/empleados/vacaciones', [AdminVacacionesController::class, 'index']);
+$router->post('/admin/empleados/vacaciones/guardar', [AdminVacacionesController::class, 'save']);
+$router->post('/admin/empleados/vacaciones/derecho', [AdminVacacionesController::class, 'derechoGuardar']);
+$router->post('/admin/empleados/vacaciones/cupo', [AdminVacacionesController::class, 'cupoGuardar']);
+$router->post('/admin/empleados/vacaciones/feriado/guardar', [AdminVacacionesController::class, 'feriadoGuardar']);
+$router->post('/admin/empleados/vacaciones/feriado/eliminar', [AdminVacacionesController::class, 'feriadoEliminar']);
+$router->post('/admin/empleados/vacaciones/estado', [AdminVacacionesController::class, 'estado']);
+$router->post('/admin/empleados/vacaciones/notificar', [AdminVacacionesController::class, 'notificar']);
+$router->get('/admin/empleados/vacaciones/nota/(?P<id>\d+)', [AdminVacacionesController::class, 'notaPdf']);
+$router->post('/admin/tareas/guardar', [AdminEmpleadoTareaController::class, 'store']);
+$router->post('/admin/tareas/completar', [AdminEmpleadoTareaController::class, 'complete']);
 $router->get('/admin/empleados/nuevo', [AdminEmpleadoController::class, 'edit']);
 $router->get('/admin/empleados/(?P<id>\d+)', [AdminEmpleadoController::class, 'edit']);
 $router->get('/admin/empleados/comisiones', [AdminEmpleadoController::class, 'comisionesInforme']);

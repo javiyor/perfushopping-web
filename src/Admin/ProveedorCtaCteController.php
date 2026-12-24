@@ -20,7 +20,6 @@ final class ProveedorCtaCteController
         $repo = new CtaCteProveedorRepo();
         try {
             $repo->normalizarNotasCreditoCompra();
-            $repo->sincronizarAsignaciones();
         } catch (\Throwable $e) {
             error_log('ctacte proveedor asignaciones: ' . $e->getMessage());
         }
@@ -117,6 +116,26 @@ final class ProveedorCtaCteController
         Response::redirect('/admin/proveedores/ctacte/' . max(1, $proveedorId));
     }
 
+    public function desimputarAnticipo(array $params): void
+    {
+        $auth = new AdminAuthService();
+        $adminUser = $auth->requirePermiso('compras');
+        Csrf::check($_POST['_csrf'] ?? null);
+
+        $proveedorId = (int)($_POST['proveedor_id'] ?? 0);
+        $ordenPagoId = (int)($_POST['orden_pago_id'] ?? 0);
+        try {
+            $cantidad = (new CtaCteProveedorRepo())->desimputarOrdenPagoAnticipada($ordenPagoId, $proveedorId);
+            $_SESSION['admin_flash'] = [
+                'type' => 'ok',
+                'text' => 'Se quitaron ' . $cantidad . ' imputación(es) de la OP; su saldo queda como crédito anticipado.',
+            ];
+        } catch (\Throwable $e) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'No se pudo desimputar la OP: ' . $e->getMessage()];
+        }
+        Response::redirect('/admin/proveedores/ctacte/' . max(1, $proveedorId));
+    }
+
     public function movimientos(array $params): void
     {
         $auth = new AdminAuthService();
@@ -132,10 +151,8 @@ final class ProveedorCtaCteController
         $repo = new CtaCteProveedorRepo();
         try {
             $repo->normalizarNotasCreditoCompra();
-            // Backfill idempotente: asigna OPs viejas (sin orden_pago_compras) a facturas impagas
-            $repo->sincronizarAsignaciones($proveedorId);
         } catch (\Throwable $e) {
-            error_log('sincronizarAsignaciones: ' . $e->getMessage());
+            error_log('normalizarNotasCreditoCompra: ' . $e->getMessage());
         }
         $movimientos = $repo->movimientos($proveedorId, $q);
         $saldo = $repo->saldoActual($proveedorId);

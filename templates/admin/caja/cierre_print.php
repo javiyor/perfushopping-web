@@ -28,18 +28,18 @@ $proximaApertura = (int)($proximaApertura ?? 0);
     <style>
         @page { size: auto; margin: 0mm; }
         * { box-sizing: border-box; }
-        body { font-family: Verdana, Tahoma, Geneva, sans-serif; font-size: 10px; margin: 0; padding: 0; background: white; width: 100%; max-width: 58mm; -webkit-text-stroke: 0.15px currentColor; }
+        body { font-family: Verdana, Tahoma, Geneva, sans-serif; font-size: 11px; margin: 0; padding: 0; background: white; width: 100%; max-width: 58mm; -webkit-text-stroke: 0.15px currentColor; }
         .ticket { width: 100%; max-width: 58mm; margin: 0 auto; }
         .header { text-align: center; border-bottom: 2px solid #333; padding: 5px 0; margin-bottom: 5px; }
-        .header h1 { font-size: 13px; margin: 0; font-weight: bold; }
-        .header p { font-size: 10px; margin: 2px 0 0 0; }
+        .header h1 { font-size: 14px; margin: 0; font-weight: bold; }
+        .header p { font-size: 11px; margin: 2px 0 0 0; }
         .section { border-bottom: 1px solid #ccc; padding: 3px 0; margin: 3px 0; overflow: hidden; }
         .section .label { font-weight: bold; float: left; width: 50%; word-wrap: break-word; }
         .section .value { float: right; width: 50%; text-align: right; word-wrap: break-word; }
-        .total { border-top: 2px solid #333; padding: 5px 0; margin: 5px 0; font-size: 12px; font-weight: bold; overflow: hidden; }
+        .total { border-top: 2px solid #333; padding: 5px 0; margin: 5px 0; font-size: 13px; font-weight: bold; overflow: hidden; }
         .total .label { float: left; width: 50%; word-wrap: break-word; }
         .total .value { float: right; width: 50%; text-align: right; word-wrap: break-word; }
-        .footer { text-align: center; font-size: 11px; color: #000; font-weight: 600; margin-top: 8px; border-top: 1px solid #333; padding: 4px 0; }
+        .footer { text-align: center; font-size: 12px; color: #000; font-weight: 600; margin-top: 8px; border-top: 1px solid #333; padding: 4px 0; }
         @media print { 
             .noprint { display: none; }
             body { margin: 0; padding: 0 2mm; width: 100%; max-width: 48mm; }

@@ -175,6 +175,14 @@ $filtroQs = $q !== '' ? '&q=' . urlencode($q) : '';
                                 <?php endif; ?>
                             <?php endif; ?>
                             <?php if (empty($c['es_ajuste']) && empty($c['es_op_credito'])): ?><a class="btn btn-sm btn-outline-secondary" title="Ver comprobante" href="/admin/compras/<?= (int)$c['id'] ?>"><i class="bi bi-eye"></i></a><?php endif; ?>
+                            <?php if (!empty($c['es_op_credito'])): ?>
+                                <form method="post" action="/admin/proveedores/ctacte/desimputar-anticipo" style="display:inline" onsubmit="return confirm('¿Quitar todas las imputaciones de esta OP y dejar el total como crédito anticipado?')">
+                                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                                    <input type="hidden" name="proveedor_id" value="<?= (int)$proveedorId ?>" />
+                                    <input type="hidden" name="orden_pago_id" value="<?= (int)($c['orden_pago_id'] ?? 0) ?>" />
+                                    <button class="btn btn-sm btn-outline-warning" type="submit" title="Dejar toda la OP como anticipo"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                </form>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

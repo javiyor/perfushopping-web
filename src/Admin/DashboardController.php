@@ -101,6 +101,23 @@ final class DashboardController
             return ($authSvc->user()['rol'] ?? '') === 'superadmin' || $authSvc->checkPermiso($p);
         };
 
+        $taskSessionActive = $authSvc->hasSesion();
+        $taskEmployees = [];
+        $shiftTasks = [];
+        $canAssignTasks = $taskSessionActive && (($adminUser['rol'] ?? '') === 'superadmin' || $authSvc->checkPermiso('usuarios_admin'));
+        if ($taskSessionActive) {
+            try {
+                $taskRepo = new \Perfushopping\Web\Repo\EmpleadoTareaRepo();
+                $taskEmployees = $taskRepo->empleadosDeTurno($authSvc->getVendedores());
+                $taskEmployeeIds = array_map(static fn(array $employee): int => (int)$employee['id'], $taskEmployees);
+                $shiftTasks = $taskRepo->tareasDelPunto($authSvc->getSucursalId(), $authSvc->getPuntoVenta(), $taskEmployeeIds);
+            } catch (\Throwable $e) {
+                error_log('DashboardController::index tasks: ' . $e->getMessage());
+                $taskEmployees = [];
+                $shiftTasks = [];
+            }
+        }
+
         echo View::adminPage('admin/dashboard.php', [
             'adminUser' => $adminUser,
             'can' => $can,
@@ -111,6 +128,10 @@ final class DashboardController
             'unconvertedCarts' => $unconvertedCarts,
             'openCarts' => $openCarts,
             'topProducts' => $topProducts,
+            'taskSessionActive' => $taskSessionActive,
+            'taskEmployees' => $taskEmployees,
+            'shiftTasks' => $shiftTasks,
+            'canAssignTasks' => $canAssignTasks,
             'csrf' => Csrf::token(),
             'flash' => $_SESSION['admin_flash'] ?? null,
             'pageTitle' => 'Panel Principal',

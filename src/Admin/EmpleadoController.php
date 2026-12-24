@@ -5,6 +5,7 @@ namespace Perfushopping\Web\Admin;
 
 use Perfushopping\Web\Repo\EmpleadoRepo;
 use Perfushopping\Web\Repo\AdminUserRepo;
+use Perfushopping\Web\Repo\SucursalRepo;
 use Perfushopping\Web\Service\AdminAuthService;
 use Perfushopping\Web\Support\Csrf;
 use Perfushopping\Web\Support\Response;
@@ -41,6 +42,7 @@ final class EmpleadoController
         $comisiones = $id > 0 ? $repo->getComisiones($id) : [];
         $notas = $id > 0 && $config ? $repo->notasEmpleado($id) : [];
         $marcas = $repo->listMarcas();
+        $sucursales = (new SucursalRepo())->listarActivas();
 
         echo View::adminPage('admin/empleados/edit.php', [
             'adminUser' => $adminUser,
@@ -50,6 +52,7 @@ final class EmpleadoController
             'comisiones' => $comisiones,
             'notas' => $notas,
             'marcas' => $marcas,
+            'sucursales' => $sucursales,
             'csrf' => Csrf::token(),
             'pageTitle' => $config ? 'Configurar ' . ($config['nombre'] ?? '') : 'Nueva configuración',
         ]);
@@ -68,9 +71,26 @@ final class EmpleadoController
         }
 
         $data = $_POST;
+        $fechaIngreso = trim((string)($data['fecha_ingreso'] ?? ''));
+        if ($fechaIngreso !== '' && !$this->fechaValida($fechaIngreso)) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'La fecha de ingreso no es válida.'];
+            Response::redirect('/admin/empleados/' . $adminUserId);
+        }
+        $data['fecha_ingreso'] = $fechaIngreso;
+        $sucursalTrabajoId = (int)($data['sucursal_trabajo_id'] ?? 0);
+        $sucursalRepo = new SucursalRepo();
+        if ($sucursalTrabajoId > 0 && !$sucursalRepo->findById($sucursalTrabajoId)) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'La sucursal seleccionada no existe.'];
+            Response::redirect('/admin/empleados/' . $adminUserId);
+        }
         $data['sueldo_base_cents'] = (int)((float)($data['sueldo_base'] ?? 0) * 100);
         $data['valor_hora_cents'] = (int)((float)($data['valor_hora'] ?? 0) * 100);
         (new EmpleadoRepo())->saveConfig($adminUserId, $data);
+        $adminUsers = new AdminUserRepo();
+        if ($adminUsers->hasSucursalTrabajoColumn()) {
+            \Perfushopping\Web\Infra\Db::pdo()->prepare('UPDATE admin_users SET sucursal_trabajo_id=:sucursal, updated_at=NOW() WHERE id=:id LIMIT 1')
+                ->execute([':sucursal' => $sucursalTrabajoId > 0 ? $sucursalTrabajoId : null, ':id' => $adminUserId]);
+        }
 
         $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Configuración guardada.'];
         Response::redirect('/admin/empleados');

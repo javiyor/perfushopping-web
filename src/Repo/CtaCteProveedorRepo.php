@@ -66,6 +66,49 @@ final class CtaCteProveedorRepo
         return (int)$st->fetchColumn();
     }
 
+    /** Removes purchase allocations when an OP is intentionally kept as an advance credit. */
+    public function desimputarOrdenPagoAnticipada(int $ordenPagoId, int $proveedorId): int
+    {
+        if ($ordenPagoId <= 0 || $proveedorId <= 0) {
+            throw new \RuntimeException('Orden de pago o proveedor inválido.');
+        }
+        $this->ensureCreditApplicationsTable();
+        (new OrdenPagoRepo())->ensureCtacteAjustesTable();
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $orderSt = $pdo->prepare("SELECT proveedor_id, estado FROM ordenes_pago WHERE id=:id LIMIT 1 FOR UPDATE");
+            $orderSt->execute([':id' => $ordenPagoId]);
+            $order = $orderSt->fetch();
+            if (!$order || (int)($order['proveedor_id'] ?? 0) !== $proveedorId || (string)($order['estado'] ?? '') !== 'pagada') {
+                throw new \RuntimeException('La OP no está pagada o no pertenece a este proveedor.');
+            }
+
+            $creditSt = $pdo->prepare("SELECT id FROM ctacte_proveedor_movimientos
+                WHERE proveedor_id=:p AND origen='op' AND origen_id=:op AND tipo='credito'
+                ORDER BY id DESC LIMIT 1 FOR UPDATE");
+            $creditSt->execute([':p' => $proveedorId, ':op' => $ordenPagoId]);
+            $movementId = (int)$creditSt->fetchColumn();
+            if ($movementId <= 0) {
+                throw new \RuntimeException('No se encontró el crédito de cuenta corriente de la OP.');
+            }
+            $delete = $pdo->prepare('DELETE FROM orden_pago_compras WHERE orden_pago_id=:op');
+            $delete->execute([':op' => $ordenPagoId]);
+            $removed = $delete->rowCount();
+            $deleteCredits = $pdo->prepare('DELETE FROM ctacte_proveedor_credito_aplicaciones WHERE credito_movimiento_id=:movement');
+            $deleteCredits->execute([':movement' => $movementId]);
+            $removed += $deleteCredits->rowCount();
+            $deleteAdjustments = $pdo->prepare('DELETE FROM orden_pago_ctacte_ajustes WHERE orden_pago_id=:op');
+            $deleteAdjustments->execute([':op' => $ordenPagoId]);
+            $removed += $deleteAdjustments->rowCount();
+            $pdo->commit();
+            return $removed;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     /** Apply selected, unused account credits against selected debit documents. */
     public function aplicarCreditosPendientes(int $proveedorId, array $creditoIds, array $debitoIds, int $adminId): int
     {
@@ -881,6 +924,7 @@ final class CtaCteProveedorRepo
                     'es_credito' => true,
                     'es_op_credito' => true,
                     'movimiento_id' => $movementId,
+                    'orden_pago_id' => $orderId,
                     'codigo' => (string)($opCredit['codigo'] ?? ''),
                     'concepto' => (string)($opCredit['concepto'] ?? ''),
                     'vencido_cents' => 0,

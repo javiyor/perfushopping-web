@@ -9,6 +9,11 @@ $topProducts = $topProducts ?? [];
 $adminRol = $adminUser['rol'] ?? '';
 $isSuper = $adminRol === 'superadmin';
 $can = $can ?? function () { return false; };
+$taskSessionActive = (bool)($taskSessionActive ?? false);
+$taskEmployees = $taskEmployees ?? [];
+$shiftTasks = $shiftTasks ?? [];
+$canAssignTasks = (bool)($canAssignTasks ?? false);
+$currentEmployeeId = (int)($adminUser['id'] ?? 0);
 ?>
 
 <div class="d-flex justify-content-between align-items-start mb-4">
@@ -17,6 +22,115 @@ $can = $can ?? function () { return false; };
         <p class="text-muted">Resumen del sistema de gestión</p>
     </div>
 </div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-list-check me-1"></i> Tareas del turno</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-secondary"><?= count($shiftTasks) ?></span>
+            <?php if ($canAssignTasks && $taskEmployees): ?>
+                <button class="btn btn-accent btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#empleadoTareaModal">
+                    <i class="bi bi-plus-lg"></i> Asignar tarea
+                </button>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <?php if (!$taskSessionActive): ?>
+            <div class="p-3 text-muted small">Iniciá un turno para ver las tareas del punto de venta.</div>
+        <?php elseif (!$taskEmployees): ?>
+            <div class="p-3 text-muted small">No hay empleados asignados a este turno.</div>
+        <?php elseif (!$shiftTasks): ?>
+            <div class="p-3 text-muted small">No hay tareas para los empleados de este punto de venta.</div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Tarea</th>
+                            <th>Empleado</th>
+                            <th>Fecha límite</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($shiftTasks as $task):
+                            $completed = !empty($task['completada_at']);
+                            $late = !$completed && (string)($task['fecha_limite'] ?? '') < date('Y-m-d');
+                            $canComplete = !$completed && (int)($task['admin_user_id'] ?? 0) === $currentEmployeeId;
+                        ?>
+                            <tr>
+                                <td><?= nl2br(htmlspecialchars((string)($task['descripcion'] ?? ''))) ?></td>
+                                <td><?= htmlspecialchars((string)($task['empleado_nombre'] ?? '')) ?></td>
+                                <td class="text-nowrap <?= $late ? 'text-danger fw-semibold' : '' ?>">
+                                    <?= !empty($task['fecha_limite']) ? date('d/m/Y', strtotime((string)$task['fecha_limite'])) : '—' ?>
+                                    <?php if ($late): ?><span class="badge bg-danger ms-1">Vencida</span><?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ($completed): ?>
+                                        <span class="badge bg-success">Realizada</span>
+                                        <span class="small text-muted"><?= date('d/m H:i', strtotime((string)$task['completada_at'])) ?></span>
+                                    <?php else: ?>
+                                        <span class="badge bg-warning text-dark">Pendiente</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-end">
+                                    <?php if ($canComplete): ?>
+                                        <form method="post" action="/admin/tareas/completar">
+                                            <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                                            <input type="hidden" name="id" value="<?= (int)$task['id'] ?>" />
+                                            <button class="btn btn-sm btn-outline-success" type="submit"><i class="bi bi-check2"></i> Realizada</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<?php if ($canAssignTasks && $taskEmployees): ?>
+<div class="modal fade" id="empleadoTareaModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" action="/admin/tareas/guardar">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Asignar tarea del turno</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Descripción de la tarea</label>
+                        <textarea class="form-control" name="descripcion" maxlength="500" rows="3" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Fecha límite</label>
+                        <input class="form-control" type="date" name="fecha_limite" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d') ?>" required />
+                    </div>
+                    <div>
+                        <label class="form-label">Empleado designado</label>
+                        <select class="form-select" name="admin_user_id" required>
+                            <option value="">Seleccionar empleado...</option>
+                            <?php foreach ($taskEmployees as $employee): ?>
+                                <option value="<?= (int)$employee['id'] ?>"><?= htmlspecialchars((string)($employee['nombre'] ?? $employee['username'] ?? '')) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button class="btn btn-accent" type="submit">Asignar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <h6 class="text-uppercase text-muted fw-semibold mb-2">Pedidos</h6>
 <div class="row g-3 mb-4">

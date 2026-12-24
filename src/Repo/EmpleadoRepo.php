@@ -10,6 +10,70 @@ final class EmpleadoRepo
     private static bool $asistenciaTableReady = false;
     private static bool $adelantosTableReady = false;
     private static bool $notasTableReady = false;
+    private static bool $vacacionesEmployeeColumnsReady = false;
+
+    private function ensureVacacionesEmployeeColumns(): void
+    {
+        if (self::$vacacionesEmployeeColumnsReady) return;
+        (new AdminUserRepo())->hasSucursalTrabajoColumn();
+        $pdo = Db::pdo();
+        $columns = array_column($pdo->query('SHOW COLUMNS FROM empleado_config')->fetchAll(), 'Field');
+        foreach ([
+            'fecha_ingreso' => 'DATE DEFAULT NULL',
+            'horario_habitual' => 'VARCHAR(120) DEFAULT NULL',
+            'dias_descanso' => 'VARCHAR(40) DEFAULT NULL',
+            'telefono' => 'VARCHAR(40) DEFAULT NULL',
+        ] as $column => $definition) {
+            if (!in_array($column, $columns, true)) {
+                $pdo->exec('ALTER TABLE empleado_config ADD COLUMN `' . $column . '` ' . $definition);
+            }
+        }
+        self::$vacacionesEmployeeColumnsReady = true;
+    }
+
+    /** Active employees, including sales users without an employee_config row yet. */
+    public function empleadosParaVacaciones(): array
+    {
+        $this->ensureVacacionesEmployeeColumns();
+        return Db::pdo()->query("SELECT a.id AS admin_user_id, a.nombre, a.username, a.rol,
+                    a.sucursal_trabajo_id, s.nomsuc AS sucursal_nombre,
+                    ec.id AS empleado_config_id, ec.cuil, ec.fecha_ingreso, ec.horario_habitual, ec.dias_descanso, ec.telefono,
+                    COALESCE(ec.activo, 1) AS empleado_activo
+                FROM admin_users a
+                LEFT JOIN empleado_config ec ON ec.admin_user_id=a.id
+                LEFT JOIN admin_sucursales s ON s.id=a.sucursal_trabajo_id
+                WHERE a.activo=1 AND (a.rol='ventas' OR ec.admin_user_id IS NOT NULL)
+                  AND COALESCE(ec.activo, 1)=1
+                ORDER BY a.nombre ASC")->fetchAll();
+    }
+
+    /** Días distintos registrados como asistencia u horas en el rango indicado. */
+    public function diasTrabajadosPeriodo(int $adminUserId, string $desde, string $hasta): int
+    {
+        if ($adminUserId <= 0) return 0;
+        try {
+            $this->ensureAsistenciaTable();
+            $st = Db::pdo()->prepare('SELECT COUNT(*) FROM (
+                    SELECT fecha FROM empleado_asistencia_turnos
+                    WHERE admin_user_id=:uid1 AND confirmado=1 AND fecha BETWEEN :desde1 AND :hasta1
+                    UNION
+                    SELECT fecha FROM empleado_horas
+                    WHERE admin_user_id=:uid2 AND horas>0 AND fecha BETWEEN :desde2 AND :hasta2
+                ) dias_trabajados');
+            $st->execute([
+                ':uid1' => $adminUserId,
+                ':desde1' => $desde,
+                ':hasta1' => $hasta,
+                ':uid2' => $adminUserId,
+                ':desde2' => $desde,
+                ':hasta2' => $hasta,
+            ]);
+            return (int)$st->fetchColumn();
+        } catch (\Throwable $e) {
+            error_log('EmpleadoRepo::diasTrabajadosPeriodo: ' . $e->getMessage());
+            return 0;
+        }
+    }
 
     private function ensureNotasTable(): void
     {
@@ -281,8 +345,9 @@ final class EmpleadoRepo
 
     public function listConfig(): array
     {
+        $this->ensureVacacionesEmployeeColumns();
         return Db::pdo()->query('
-            SELECT ec.*, a.nombre, a.username, a.rol, a.email, a.activo AS user_activo
+            SELECT ec.*, a.nombre, a.username, a.rol, a.email, a.sucursal_trabajo_id, a.activo AS user_activo
             FROM empleado_config ec
             INNER JOIN admin_users a ON a.id = ec.admin_user_id
             ORDER BY a.nombre ASC
@@ -301,8 +366,9 @@ final class EmpleadoRepo
 
     public function findConfig(int $adminUserId): ?array
     {
+        $this->ensureVacacionesEmployeeColumns();
         $st = Db::pdo()->prepare('
-            SELECT ec.*, a.nombre, a.username, a.rol, a.email, a.activo AS user_activo
+            SELECT ec.*, a.nombre, a.username, a.rol, a.email, a.sucursal_trabajo_id, a.activo AS user_activo
             FROM empleado_config ec
             INNER JOIN admin_users a ON a.id = ec.admin_user_id
             WHERE ec.admin_user_id = :id
@@ -326,15 +392,20 @@ final class EmpleadoRepo
 
     public function saveConfig(int $adminUserId, array $data): void
     {
+        $this->ensureVacacionesEmployeeColumns();
         $pdo = Db::pdo();
         $st = $pdo->prepare('
-            INSERT INTO empleado_config (admin_user_id, tipo, sueldo_base_cents, valor_hora_cents, cuil, banco, cbu, activo, created_at, updated_at)
-            VALUES (:uid, :tipo, :sueldo, :hora, :cuil, :banco, :cbu, :activo, NOW(), NOW())
+            INSERT INTO empleado_config (admin_user_id, tipo, sueldo_base_cents, valor_hora_cents, cuil, fecha_ingreso, horario_habitual, dias_descanso, telefono, banco, cbu, activo, created_at, updated_at)
+            VALUES (:uid, :tipo, :sueldo, :hora, :cuil, :fecha_ingreso, :horario_habitual, :dias_descanso, :telefono, :banco, :cbu, :activo, NOW(), NOW())
             ON DUPLICATE KEY UPDATE
                 tipo = VALUES(tipo),
                 sueldo_base_cents = VALUES(sueldo_base_cents),
                 valor_hora_cents = VALUES(valor_hora_cents),
                 cuil = VALUES(cuil),
+                fecha_ingreso = VALUES(fecha_ingreso),
+                horario_habitual = VALUES(horario_habitual),
+                dias_descanso = VALUES(dias_descanso),
+                telefono = VALUES(telefono),
                 banco = VALUES(banco),
                 cbu = VALUES(cbu),
                 activo = VALUES(activo),
@@ -346,6 +417,10 @@ final class EmpleadoRepo
             ':sueldo' => (int)($data['sueldo_base_cents'] ?? 0),
             ':hora' => (int)($data['valor_hora_cents'] ?? 0),
             ':cuil' => $data['cuil'] ?? null,
+            ':fecha_ingreso' => ($data['fecha_ingreso'] ?? '') !== '' ? $data['fecha_ingreso'] : null,
+            ':horario_habitual' => trim((string)($data['horario_habitual'] ?? '')) ?: null,
+            ':dias_descanso' => trim((string)($data['dias_descanso'] ?? '')) ?: null,
+            ':telefono' => trim((string)($data['telefono'] ?? '')) ?: null,
             ':banco' => $data['banco'] ?? null,
             ':cbu' => $data['cbu'] ?? null,
             ':activo' => (int)($data['activo'] ?? 1),

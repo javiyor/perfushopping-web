@@ -26,7 +26,7 @@ $totalSinRedondeoCents = max(0, $subtotalCents + $ivaTotalCents - $descuentoCent
 $redondeoCents = $totalCents - $totalSinRedondeoCents;
 $isTicket = $formato !== 'a4';
 $bodyWidth = $formato === '58mm' ? '58mm' : ($formato === '80mm' ? '80mm' : '210mm');
-$bodyFontSize = $formato === '58mm' ? '10px' : '12px';
+$bodyFontSize = $formato === '58mm' ? '11px' : '13px';
 $logo = trim((string)($empresa['logo'] ?? ''));
 $logoUrl = $logo !== '' ? Format::uploadUrl($logo) : '/assets/brand/logo-header.png';
 $transportes = ['propio' => 'Propio', 'delivery' => 'Delivery', 'correo_argentino' => 'Correo Argentino'];
@@ -50,17 +50,17 @@ $esEnvio = ($factura['entrega_tipo'] ?? 'local') === 'envio';
             width:<?= $bodyWidth ?>; margin:0 auto;
             <?php if ($isTicket): ?>-webkit-text-stroke:0.15px currentColor;<?php endif; ?>
         }
-        h1 { font-size:<?= $formato === '58mm' ? '13px' : '16px' ?>; text-align:center; margin:0 0 4px; }
+        h1 { font-size:<?= $formato === '58mm' ? '14px' : '17px' ?>; text-align:center; margin:0 0 4px; }
         .header { text-align:center; margin-bottom:10px; }
         .header .logo { <?= $isTicket ? 'width:80px; height:auto; image-rendering:-webkit-optimize-contrast;' : 'max-width:150px;' ?> margin-bottom:4px; }
-        .header .razon { font-size:<?= $formato === 'a4' ? '18px' : '14px' ?>; font-weight:bold; }
-        .header .data { font-size:<?= $formato === '58mm' ? '9px' : '11px' ?>; }
+        .header .razon { font-size:<?= $formato === 'a4' ? '19px' : '15px' ?>; font-weight:bold; }
+        .header .data { font-size:<?= $formato === '58mm' ? '10px' : '12px' ?>; }
         hr { border:none; border-top:1px dashed #000; margin:6px 0; }
-        table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:<?= $formato === '58mm' ? '9px' : ($isTicket ? '11px' : '12px') ?>; }
+        table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:<?= $formato === '58mm' ? '10px' : ($isTicket ? '12px' : '13px') ?>; }
         th, td { padding:<?= $isTicket ? '2px 3px' : '6px 8px' ?>; text-align:left; <?= $isTicket ? 'word-break:break-word; overflow-wrap:anywhere; overflow:hidden;' : '' ?> }
         .text-right { text-align:right; <?= $isTicket ? 'word-break:break-word; overflow-wrap:anywhere; overflow:hidden;' : '' ?> }
         <?php if ($isTicket): ?>
-        .ticket-item { margin:0 0 5px; font-size:<?= $formato === '58mm' ? '9px' : '11px' ?>; }
+        .ticket-item { margin:0 0 5px; font-size:<?= $formato === '58mm' ? '10px' : '12px' ?>; }
         .ticket-item-name { font-weight:bold; word-break:break-word; overflow-wrap:anywhere; }
         .ticket-item-line { display:flex; justify-content:space-between; gap:4px; min-width:0; }
         <?php endif; ?>
@@ -69,10 +69,10 @@ $esEnvio = ($factura['entrega_tipo'] ?? 'local') === 'envio';
         .text-center { text-align:center; }
         .totals { margin-top:6px; }
         .totals .row { display:flex; justify-content:space-between; padding:2px 0; }
-        .totals .total { font-size:<?= $formato === '58mm' ? '13px' : '16px' ?>; font-weight:bold; border-top:2px solid #000; padding-top:4px; margin-top:4px; }
-        .footer { text-align:center; margin-top:12px; font-size:<?= $isTicket ? '11px' : '10px' ?>; color:<?= $isTicket ? '#000' : '#666' ?>; <?php if ($isTicket): ?>font-weight:600;<?php endif; ?> }
-        .ticket-separator { text-align:center; white-space:nowrap; overflow:hidden; color:#000; font-size:<?= $formato === '58mm' ? '8px' : '10px' ?>; letter-spacing:1px; line-height:1; margin:8px 0; }
-        .shipping-slip { page-break-inside:avoid; text-align:left; font-size:<?= $formato === '58mm' ? '9px' : '11px' ?>; line-height:1.35; margin-top:6px; }
+        .totals .total { font-size:<?= $formato === '58mm' ? '14px' : '17px' ?>; font-weight:bold; border-top:2px solid #000; padding-top:4px; margin-top:4px; }
+        .footer { text-align:center; margin-top:12px; font-size:<?= $isTicket ? '12px' : '11px' ?>; color:<?= $isTicket ? '#000' : '#666' ?>; <?php if ($isTicket): ?>font-weight:600;<?php endif; ?> }
+        .ticket-separator { text-align:center; white-space:nowrap; overflow:hidden; color:#000; font-size:<?= $formato === '58mm' ? '9px' : '11px' ?>; letter-spacing:1px; line-height:1; margin:8px 0; }
+        .shipping-slip { page-break-inside:avoid; text-align:left; font-size:<?= $formato === '58mm' ? '10px' : '12px' ?>; line-height:1.35; margin-top:6px; }
         .shipping-slip-header { text-align:center; margin-bottom:6px; font-weight:bold; }
         .shipping-slip-logo { width:<?= $formato === '58mm' ? '58px' : '72px' ?>; height:auto; display:block; margin:0 auto 4px; }
         .shipping-slip-row { margin:2px 0; overflow-wrap:anywhere; }
