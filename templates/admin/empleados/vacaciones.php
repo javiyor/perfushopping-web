@@ -307,14 +307,14 @@ function selectVacationDate(el) {
     const date = el.dataset.date;
     const start = document.getElementById('vacacionInicio');
     const days = document.getElementById('vacacionDias');
-    if (!start.value || window.vacationRangeStart) {
+    if (!window.vacationRangeStart) {
         window.vacationRangeStart = date;
         start.value = date;
         days.value = '1';
         recalcVacationRange();
         return;
     }
-    let first = start.value;
+    let first = window.vacationRangeStart;
     let last = date;
     if (last < first) { first = date; last = start.value; }
     start.value = first;
