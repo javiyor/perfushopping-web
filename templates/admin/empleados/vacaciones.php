@@ -12,6 +12,9 @@ $mes = (string)($mes ?? ($periodo . '-' . date('m')));
 $csrf = (string)($csrf ?? '');
 $canManage = (bool)($canManage ?? false);
 $today = date('Y-m-d');
+$draftCount = count(array_filter($vacations, static fn(array $v): bool => (string)($v['estado'] ?? '') === 'borrador'));
+$confirmedCount = count(array_filter($vacations, static fn(array $v): bool => in_array((string)($v['estado'] ?? ''), ['planificado','notificado','en_curso','finalizado'], true)));
+$cancelledCount = count(array_filter($vacations, static fn(array $v): bool => (string)($v['estado'] ?? '') === 'cancelado'));
 $palette = ['#2563eb', '#059669', '#7c3aed', '#ea580c', '#db2777', '#0891b2', '#65a30d', '#9333ea'];
 $employeeColor = static fn(int $id): string => $palette[$id % count($palette)];
 $employeeQuickInfo = [];
@@ -55,6 +58,7 @@ $waLink = static function (array $employee, array $vacation) use ($dateFmt): str
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-secondary btn-sm" href="/admin/empleados"><i class="bi bi-arrow-left"></i> Empleados</a>
+        <a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener" href="/admin/empleados/vacaciones/resumen?periodo=<?= $periodo ?>&auto=1"><i class="bi bi-printer"></i> Imprimir borradores y confirmadas</a>
         <?php if ($canManage): ?>
             <button class="btn btn-accent btn-sm" type="button" onclick="abrirNuevaVacacion()"><i class="bi bi-calendar-plus"></i> Asignar vacaciones</button>
         <?php endif; ?>
@@ -163,8 +167,11 @@ $waLink = static function (array $employee, array $vacation) use ($dateFmt): str
     </div>
 </div>
 
-<div class="card shadow-sm mb-3">
-    <div class="card-header bg-white fw-semibold">Asignaciones del período <?= $periodo ?></div>
+<div class="card shadow-sm mb-3" id="vacaciones-asignaciones">
+    <div class="card-header bg-white fw-semibold d-flex flex-wrap justify-content-between gap-2">
+        <span>Asignaciones del período <?= $periodo ?></span>
+        <span class="small"><span class="badge bg-secondary">Borradores <?= $draftCount ?></span> <span class="badge bg-primary">Confirmadas/activas <?= $confirmedCount ?></span> <span class="badge bg-dark">Canceladas <?= $cancelledCount ?></span></span>
+    </div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0">
             <thead><tr><th>Empleado</th><th>Tramo</th><th>Días</th><th>Reintegro</th><th>Estado</th><th>Observaciones</th><th>Acciones</th></tr></thead>

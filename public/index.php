@@ -671,6 +671,7 @@ $router->get('/admin/ordenes-pago/deuda-proveedor', [AdminOrdenPagoController::c
 
 // Admin - Empleados / Sueldos
 $router->get('/admin/empleados', [AdminEmpleadoController::class, 'index']);
+$router->get('/admin/empleados/vacaciones/resumen', [AdminVacacionesController::class, 'resumen']);
 $router->get('/admin/empleados/vacaciones', [AdminVacacionesController::class, 'index']);
 $router->post('/admin/empleados/vacaciones/guardar', [AdminVacacionesController::class, 'save']);
 $router->post('/admin/empleados/vacaciones/derecho', [AdminVacacionesController::class, 'derechoGuardar']);

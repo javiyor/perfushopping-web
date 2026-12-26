@@ -113,6 +113,31 @@ final class VacacionesController
         ]);
     }
 
+    public function resumen(array $params): void
+    {
+        $auth = new AdminAuthService();
+        $user = $auth->requireLogin();
+        $canManage = $this->puedeAdministrar($auth, $user);
+        $periodo = (int)($_GET['periodo'] ?? date('Y'));
+        if ($periodo < 2000 || $periodo > 2100) $periodo = (int)date('Y');
+        $rows = (new EmpleadoVacacionesRepo())->vacacionesDelPeriodo($periodo);
+        if (!$canManage) {
+            $ownId = (int)($user['id'] ?? 0);
+            $rows = array_values(array_filter($rows, static fn(array $row): bool => (int)$row['admin_user_id'] === $ownId));
+        }
+        $drafts = array_values(array_filter($rows, static fn(array $row): bool => (string)$row['estado'] === 'borrador'));
+        $confirmed = array_values(array_filter($rows, static fn(array $row): bool => in_array((string)$row['estado'], ['planificado','notificado','en_curso','finalizado'], true)));
+        $cancelled = array_values(array_filter($rows, static fn(array $row): bool => (string)$row['estado'] === 'cancelado'));
+        echo View::render('admin/empleados/vacaciones-resumen-print.php', [
+            'periodo' => $periodo,
+            'drafts' => $drafts,
+            'confirmed' => $confirmed,
+            'cancelled' => $cancelled,
+            'autoPrint' => ($_GET['auto'] ?? '') === '1',
+            'pageTitle' => 'Resumen de vacaciones ' . $periodo,
+        ]);
+    }
+
     public function save(array $params): void
     {
         $auth = new AdminAuthService();
