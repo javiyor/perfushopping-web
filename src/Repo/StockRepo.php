@@ -198,7 +198,7 @@ final class StockRepo
 
         $depDepo = '';
         if ($iddepo) {
-            $depDepo = 'AND ds.iddepo = :iddepo';
+            $depDepo = 'AND s.iddepo = :iddepo';
             $params[':iddepo'] = $iddepo;
         }
 
@@ -207,28 +207,15 @@ final class StockRepo
 
     private function depSubquery(string $depDepo): string
     {
+        // Keep the stock list aligned with the current saldo used by the adjustment form.
         return "
             LEFT JOIN (
-                SELECT ds.idcodgusto, ds.iddepo, d.nomdepo, ds.neto AS stock
-                FROM (
-                    SELECT t.idcodgusto, t.iddepo, SUM(t.neto) AS neto
-                    FROM (
-                        SELECT sd.idcodgusto, sc.iddepoh AS iddepo, SUM(sd.canti) AS neto
-                        FROM stockdet sd
-                        INNER JOIN stockcab sc ON sc.idcabstock = sd.idstockcab
-                        WHERE sc.iddepoh IS NOT NULL AND sd.idcodgusto > 0
-                        GROUP BY sd.idcodgusto, sc.iddepoh
-                        UNION ALL
-                        SELECT sd.idcodgusto, sc.iddepod AS iddepo, -SUM(sd.canti) AS neto
-                        FROM stockdet sd
-                        INNER JOIN stockcab sc ON sc.idcabstock = sd.idstockcab
-                        WHERE sc.iddepod IS NOT NULL AND sd.idcodgusto > 0
-                        GROUP BY sd.idcodgusto, sc.iddepod
-                    ) t
-                    GROUP BY t.idcodgusto, t.iddepo
-                ) ds
-                INNER JOIN deposito d ON d.iddepo = ds.iddepo AND d.marca = 2
-                WHERE ds.neto > 0 {$depDepo}
+                SELECT s.idcodgusto, s.iddepo, d.nomdepo, SUM(s.stock) AS stock
+                FROM stock s
+                INNER JOIN deposito d ON d.iddepo = s.iddepo AND d.marca = 2
+                WHERE s.idcodgusto > 0 {$depDepo}
+                GROUP BY s.idcodgusto, s.iddepo, d.nomdepo
+                HAVING SUM(s.stock) > 0
             ) dep ON dep.idcodgusto = g.idcodgusto
         ";
     }
