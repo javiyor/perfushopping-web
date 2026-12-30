@@ -198,7 +198,7 @@ final class StockRepo
 
         $depDepo = '';
         if ($iddepo) {
-            $depDepo = 'AND s.iddepo = :iddepo';
+            $depDepo = 'AND ds.iddepo = :iddepo';
             $params[':iddepo'] = $iddepo;
         }
 
@@ -207,15 +207,28 @@ final class StockRepo
 
     private function depSubquery(string $depDepo): string
     {
-        // Keep the stock list aligned with the current saldo used by the adjustment form.
         return "
             LEFT JOIN (
-                SELECT s.idcodgusto, s.iddepo, d.nomdepo, SUM(s.stock) AS stock
-                FROM stock s
-                INNER JOIN deposito d ON d.iddepo = s.iddepo AND d.marca = 2
-                WHERE s.idcodgusto > 0 {$depDepo}
-                GROUP BY s.idcodgusto, s.iddepo, d.nomdepo
-                HAVING SUM(s.stock) > 0
+                SELECT ds.idcodgusto, ds.iddepo, d.nomdepo, ds.neto AS stock
+                FROM (
+                    SELECT t.idcodgusto, t.iddepo, SUM(t.neto) AS neto
+                    FROM (
+                        SELECT sd.idcodgusto, sc.iddepoh AS iddepo, SUM(sd.canti) AS neto
+                        FROM stockdet sd
+                        INNER JOIN stockcab sc ON sc.idcabstock = sd.idstockcab
+                        WHERE sc.iddepoh IS NOT NULL AND sd.idcodgusto > 0
+                        GROUP BY sd.idcodgusto, sc.iddepoh
+                        UNION ALL
+                        SELECT sd.idcodgusto, sc.iddepod AS iddepo, -SUM(sd.canti) AS neto
+                        FROM stockdet sd
+                        INNER JOIN stockcab sc ON sc.idcabstock = sd.idstockcab
+                        WHERE sc.iddepod IS NOT NULL AND sd.idcodgusto > 0
+                        GROUP BY sd.idcodgusto, sc.iddepod
+                    ) t
+                    GROUP BY t.idcodgusto, t.iddepo
+                ) ds
+                INNER JOIN deposito d ON d.iddepo = ds.iddepo AND d.marca = 2
+                WHERE ds.neto > 0 {$depDepo}
             ) dep ON dep.idcodgusto = g.idcodgusto
         ";
     }
@@ -882,19 +895,28 @@ final class StockRepo
      */
     public function stockEnDeposito(int $idprodu, int $iddepo, int $idcodgusto = 0): int
     {
+        $variantWhereIn = '';
+        $variantWhereOut = '';
+        $params = [':idprodu_in' => $idprodu, ':idprodu_out' => $idprodu, ':dep_in' => $iddepo, ':dep_out' => $iddepo];
         if ($idcodgusto > 0) {
-            $st = Db::pdo()->prepare('
-                SELECT COALESCE(SUM(stock), 0) FROM stock
-                WHERE idprodu = :idprodu AND iddepo = :iddepo AND idcodgusto = :idcodgusto
-            ');
-            $st->execute([':idprodu' => $idprodu, ':iddepo' => $iddepo, ':idcodgusto' => $idcodgusto]);
-        } else {
-            $st = Db::pdo()->prepare('
-                SELECT COALESCE(SUM(stock), 0) FROM stock
-                WHERE idprodu = :idprodu AND iddepo = :iddepo
-            ');
-            $st->execute([':idprodu' => $idprodu, ':iddepo' => $iddepo]);
+            $variantWhereIn = ' AND sd.idcodgusto = :gusto_in';
+            $variantWhereOut = ' AND sd.idcodgusto = :gusto_out';
+            $params[':gusto_in'] = $idcodgusto;
+            $params[':gusto_out'] = $idcodgusto;
         }
+        $st = Db::pdo()->prepare('SELECT COALESCE(SUM(mov.neto), 0)
+            FROM (
+                SELECT sd.canti AS neto
+                FROM stockdet sd
+                INNER JOIN stockcab sc ON sc.idcabstock=sd.idstockcab
+                WHERE sd.idprodu=:idprodu_in AND sc.iddepoh=:dep_in' . $variantWhereIn . '
+                UNION ALL
+                SELECT -sd.canti AS neto
+                FROM stockdet sd
+                INNER JOIN stockcab sc ON sc.idcabstock=sd.idstockcab
+                WHERE sd.idprodu=:idprodu_out AND sc.iddepod=:dep_out' . $variantWhereOut . '
+            ) mov');
+        $st->execute($params);
         return (int)$st->fetchColumn();
     }
 
@@ -960,14 +982,10 @@ final class StockRepo
                 ':cant' => $canti,
             ]);
 
-            // 3. Update stock table — subtract from origin (desde)
-            if ($iddepod) {
-                $this->updateStockDeposit($idprodu, $idcodgusto, $iddepod, -$canti);
-            }
-            // 4. Update stock table — add to destination (hasta)
-            if ($iddepoh) {
-                $this->updateStockDeposit($idprodu, $idcodgusto, $iddepoh, $canti);
-            }
+            // Rebuild affected current balances from the movement ledger so an old stock-table
+            // discrepancy does not propagate through a new manual adjustment.
+            if ($iddepod) $this->sincronizarStockDepositoDesdeMovimientos($idprodu, $idcodgusto, $iddepod);
+            if ($iddepoh && $iddepoh !== $iddepod) $this->sincronizarStockDepositoDesdeMovimientos($idprodu, $idcodgusto, $iddepoh);
 
             // 5. Recalculate producto.stocact
             $st = $pdo->prepare('SELECT COALESCE(SUM(stock), 0) FROM stock WHERE idprodu = :prod');
@@ -1401,18 +1419,16 @@ final class StockRepo
             }
 
             $productos = [];
+            $depositosAfectados = [];
             foreach ($old['items'] as $item) {
                 $idprodu = (int)($item['idprodu'] ?? 0);
                 $idgusto = (int)($item['idcodgusto'] ?? 0) ?: null;
                 $qty = (int)($item['canti'] ?? 0);
                 if ($idprodu <= 0 || $qty <= 0) continue;
                 $productos[$idprodu] = true;
-                if ((int)($old['iddepod'] ?? 0) > 0) {
-                    $this->updateStockDeposit($idprodu, $idgusto, (int)$old['iddepod'], $qty);
-                }
-                if ((int)($old['iddepoh'] ?? 0) > 0) {
-                    $this->updateStockDeposit($idprodu, $idgusto, (int)$old['iddepoh'], -$qty);
-                }
+                $variantKey = (int)($idgusto ?? 0);
+                if ((int)($old['iddepod'] ?? 0) > 0) $depositosAfectados[$idprodu][(int)$old['iddepod']][$variantKey] = true;
+                if ((int)($old['iddepoh'] ?? 0) > 0) $depositosAfectados[$idprodu][(int)$old['iddepoh']][$variantKey] = true;
             }
 
             $rootId = min($cabIds);
@@ -1445,11 +1461,17 @@ final class StockRepo
                 if ($idprodu <= 0 || $qty <= 0) continue;
                 $productos[$idprodu] = true;
                 $insert->execute([':cab' => $rootId, ':prod' => $idprodu, ':gusto' => $idgusto, ':qty' => $qty]);
-                if ($desdeNuevo > 0) {
-                    $this->updateStockDeposit($idprodu, $idgusto, $desdeNuevo, -$qty);
-                }
-                if ($hastaNuevo > 0) {
-                    $this->updateStockDeposit($idprodu, $idgusto, $hastaNuevo, $qty);
+                $variantKey = (int)($idgusto ?? 0);
+                if ($desdeNuevo > 0) $depositosAfectados[$idprodu][$desdeNuevo][$variantKey] = true;
+                if ($hastaNuevo > 0) $depositosAfectados[$idprodu][$hastaNuevo][$variantKey] = true;
+            }
+
+            foreach ($depositosAfectados as $idprodu => $depositIds) {
+                foreach ($depositIds as $depositId => $variantIds) {
+                    // Synchronize each affected stock row after the ledger has the final movements.
+                    foreach (array_keys($variantIds) as $variantId) {
+                        $this->sincronizarStockDepositoDesdeMovimientos((int)$idprodu, (int)$variantId > 0 ? (int)$variantId : null, (int)$depositId);
+                    }
                 }
             }
 
@@ -1502,37 +1524,51 @@ final class StockRepo
         return $this->registrarAjusteLote($lote, $desde, $hasta, $motivo, $adminUserId, 'ajuste');
     }
 
-    private function updateStockDeposit(int $idprodu, ?int $idcodgusto, int $iddepo, int $delta): void
+    private function sincronizarStockDepositoDesdeMovimientos(int $idprodu, ?int $idcodgusto, int $iddepo): void
     {
         $pdo = Db::pdo();
-        $st = $pdo->prepare('
-            SELECT idstock, stock FROM stock
-            WHERE iddepo = :depo AND idprodu = :prod AND (idcodgusto = :gusto OR (idcodgusto IS NULL AND :gusto2 IS NULL))
-            LIMIT 1
-        ');
-        $st->execute([
-            ':depo' => $iddepo,
-            ':prod' => $idprodu,
-            ':gusto' => $idcodgusto ?: null,
-            ':gusto2' => $idcodgusto ?: null,
-        ]);
-        $existing = $st->fetch();
+        $variantIn = $idcodgusto !== null && $idcodgusto > 0 ? ' AND sd.idcodgusto=:gusto_in' : ' AND COALESCE(sd.idcodgusto,0)=0';
+        $variantOut = $idcodgusto !== null && $idcodgusto > 0 ? ' AND sd.idcodgusto=:gusto_out' : ' AND COALESCE(sd.idcodgusto,0)=0';
+        $params = [
+            ':produ_in' => $idprodu,
+            ':depo_in' => $iddepo,
+            ':produ_out' => $idprodu,
+            ':depo_out' => $iddepo,
+        ];
+        if ($idcodgusto !== null && $idcodgusto > 0) {
+            $params[':gusto_in'] = $idcodgusto;
+            $params[':gusto_out'] = $idcodgusto;
+        }
+        $mov = $pdo->prepare('SELECT COALESCE(SUM(mov.neto),0) FROM (
+                SELECT sd.canti AS neto
+                FROM stockdet sd INNER JOIN stockcab sc ON sc.idcabstock=sd.idstockcab
+                WHERE sd.idprodu=:produ_in AND sc.iddepoh=:depo_in' . $variantIn . '
+                UNION ALL
+                SELECT -sd.canti AS neto
+                FROM stockdet sd INNER JOIN stockcab sc ON sc.idcabstock=sd.idstockcab
+                WHERE sd.idprodu=:produ_out AND sc.iddepod=:depo_out' . $variantOut . '
+            ) mov');
+        $mov->execute($params);
+        $balance = max(0, (int)round((float)$mov->fetchColumn()));
 
-        if ($existing) {
-            $newStock = (int)$existing['stock'] + $delta;
-            $pdo->prepare('UPDATE stock SET stock = :s WHERE idstock = :id LIMIT 1')
-                ->execute([':s' => max(0, $newStock), ':id' => (int)$existing['idstock']]);
-        } else {
-            $newStock = max(0, $delta);
-            $pdo->prepare('
-                INSERT INTO stock (iddepo, idprodu, idcodgusto, stock)
-                VALUES (:depo, :prod, :gusto, :s)
-            ')->execute([
-                ':depo' => $iddepo,
-                ':prod' => $idprodu,
-                ':gusto' => $idcodgusto ?: null,
-                ':s' => $newStock,
-            ]);
+        $stockRows = $pdo->prepare('SELECT idstock FROM stock
+            WHERE iddepo=:depo AND idprodu=:produ AND (idcodgusto=:gusto OR (idcodgusto IS NULL AND :gusto_null IS NULL))
+            ORDER BY idstock ASC FOR UPDATE');
+        $stockRows->execute([
+            ':depo' => $iddepo,
+            ':produ' => $idprodu,
+            ':gusto' => $idcodgusto,
+            ':gusto_null' => $idcodgusto,
+        ]);
+        $ids = array_map('intval', $stockRows->fetchAll(\PDO::FETCH_COLUMN));
+        if ($ids) {
+            $update = $pdo->prepare('UPDATE stock SET stock=:stock WHERE idstock=:id LIMIT 1');
+            foreach ($ids as $index => $stockId) {
+                $update->execute([':stock' => $index === 0 ? $balance : 0, ':id' => $stockId]);
+            }
+        } elseif ($balance > 0) {
+            $pdo->prepare('INSERT INTO stock (iddepo,idprodu,idcodgusto,stock) VALUES (:depo,:produ,:gusto,:stock)')
+                ->execute([':depo' => $iddepo, ':produ' => $idprodu, ':gusto' => $idcodgusto, ':stock' => $balance]);
         }
     }
 
