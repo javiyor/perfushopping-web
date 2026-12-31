@@ -32,6 +32,9 @@ $renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquid
             <span><strong>Fecha:</strong> <?= htmlspecialchars($fechaImpresion ?? date('d/m/Y')) ?></span>
             <span><strong>Período:</strong> <?= htmlspecialchars($liquidacion['periodo'] ?? '') ?></span>
             <span><strong>Empleado:</strong> <?= htmlspecialchars($liquidacion['nombre'] ?? $liquidacion['username'] ?? '') ?></span>
+            <?php if (!empty($detalle['forma_pago'])): ?>
+            <span><strong>Forma de pago:</strong> <?= $detalle['forma_pago'] === 'transferencia' ? 'Transferencia' : 'Efectivo' ?><?= $detalle['forma_pago'] === 'transferencia' && !empty($detalle['banco_nombre']) ? ' · ' . htmlspecialchars((string)$detalle['banco_nombre']) : '' ?></span>
+            <?php endif; ?>
         </div>
 
         <div class="detalle-recibo">

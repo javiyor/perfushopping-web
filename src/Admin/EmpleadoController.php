@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Perfushopping\Web\Admin;
 
 use Perfushopping\Web\Repo\EmpleadoRepo;
+use Perfushopping\Web\Repo\BancoCuentaRepo;
 use Perfushopping\Web\Repo\AdminUserRepo;
 use Perfushopping\Web\Repo\SucursalRepo;
 use Perfushopping\Web\Service\AdminAuthService;
@@ -521,6 +522,7 @@ final class EmpleadoController
             'adminUser' => $adminUser,
             'list' => $list,
             'periodo' => $periodo,
+            'bancos' => (new BancoCuentaRepo())->findAll(),
             'csrf' => Csrf::token(),
             'pageTitle' => 'Liquidaciones',
         ]);
@@ -558,8 +560,14 @@ final class EmpleadoController
         $id = (int)($_POST['id'] ?? 0);
         if ($id <= 0) Response::redirect('/admin/empleados/liquidaciones');
 
-        (new EmpleadoRepo())->marcarPagada($id, (int)$adminUser['id']);
-        $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Liquidación marcada como pagada.'];
+        $formaPago = trim((string)($_POST['forma_pago'] ?? ''));
+        $bancoCuentaId = (int)($_POST['banco_cuenta_id'] ?? 0);
+        try {
+            (new EmpleadoRepo())->marcarPagada($id, (int)$adminUser['id'], $formaPago, $bancoCuentaId);
+            $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Liquidación marcada como pagada.'];
+        } catch (\Throwable $e) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
+        }
         Response::redirect('/admin/empleados/liquidaciones');
     }
 

@@ -981,10 +981,54 @@ final class EmpleadoRepo
         return $this->agregarDescripcionGastos($st->fetchAll());
     }
 
-    public function marcarPagada(int $id, int $userId): void
+    public function marcarPagada(int $id, int $userId, string $formaPago, int $bancoCuentaId = 0): void
     {
-        $st = Db::pdo()->prepare("UPDATE empleado_liquidacion SET estado = 'pagada', pagada_at = NOW() WHERE id = :id LIMIT 1");
-        $st->execute([':id' => $id]);
+        if (!in_array($formaPago, ['efectivo', 'transferencia'], true)) {
+            throw new \RuntimeException('Seleccioná efectivo o transferencia como forma de pago.');
+        }
+
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare('SELECT estado, detalle FROM empleado_liquidacion WHERE id=:id FOR UPDATE');
+            $st->execute([':id' => $id]);
+            $liq = $st->fetch();
+            if (!$liq || $liq['estado'] !== 'calculada') {
+                throw new \RuntimeException('La liquidación no existe o ya fue procesada.');
+            }
+
+            $banco = null;
+            if ($formaPago === 'transferencia') {
+                if ($bancoCuentaId <= 0) {
+                    throw new \RuntimeException('Seleccioná la cuenta bancaria desde la que se realizó la transferencia.');
+                }
+                $st = $pdo->prepare('SELECT id, banco, numero_cuenta, cbu FROM banco_cuentas WHERE id=:id AND activo=1 LIMIT 1');
+                $st->execute([':id' => $bancoCuentaId]);
+                $banco = $st->fetch();
+                if (!$banco) throw new \RuntimeException('La cuenta bancaria seleccionada no está disponible.');
+            }
+
+            $detalle = json_decode((string)($liq['detalle'] ?? ''), true);
+            if (!is_array($detalle)) $detalle = [];
+            $detalle['forma_pago'] = $formaPago;
+            $detalle['pagado_por_id'] = $userId;
+            if ($formaPago === 'transferencia') {
+                $detalle['banco_cuenta_id'] = (int)$banco['id'];
+                $detalle['banco_nombre'] = (string)$banco['banco'];
+                $detalle['banco_numero_cuenta'] = (string)($banco['numero_cuenta'] ?? '');
+                $detalle['banco_cbu'] = (string)($banco['cbu'] ?? '');
+            } else {
+                unset($detalle['banco_cuenta_id'], $detalle['banco_nombre'], $detalle['banco_numero_cuenta'], $detalle['banco_cbu']);
+            }
+
+            $st = $pdo->prepare("UPDATE empleado_liquidacion SET estado='pagada', pagada_at=NOW(), detalle=:detalle WHERE id=:id AND estado='calculada' LIMIT 1");
+            $st->execute([':detalle' => json_encode($detalle, JSON_UNESCAPED_UNICODE), ':id' => $id]);
+            if ($st->rowCount() !== 1) throw new \RuntimeException('No se pudo actualizar el estado de la liquidación.');
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 
     public function anularLiquidacion(int $id): void
