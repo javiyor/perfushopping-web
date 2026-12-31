@@ -394,8 +394,15 @@ final class EmpleadoController
         $vendedores = $repo->listVendedoresDisponibles();
 
         $vendedorId = (int)($_GET['vendedor_id'] ?? 0);
+        $tipoLiquidacion = trim((string)($_GET['tipo_liquidacion'] ?? 'sueldo'));
+        if (!in_array($tipoLiquidacion, ['sueldo', 'sac'], true)) $tipoLiquidacion = 'sueldo';
         $periodoAnterior = (new \DateTimeImmutable('first day of last month'))->format('Y-m');
-        $periodo = trim((string)($_GET['periodo'] ?? $periodoAnterior));
+        $periodoPredeterminado = $tipoLiquidacion === 'sac'
+            ? date('Y') . (date('n') <= 6 ? '-S1' : '-S2')
+            : $periodoAnterior;
+        $periodo = trim((string)($_GET['periodo'] ?? $periodoPredeterminado));
+        if ($tipoLiquidacion === 'sac' && !preg_match('/^\d{4}-S[12]$/', $periodo)) $periodo = $periodoPredeterminado;
+        if ($tipoLiquidacion === 'sueldo' && !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)) $periodo = $periodoAnterior;
         $resultado = null;
         $config = null;
         $notasLiquidacion = [];
@@ -405,19 +412,22 @@ final class EmpleadoController
         if ($vendedorId > 0) {
             $config = $repo->findConfig($vendedorId);
             if ($config) {
-                if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)) {
+                if ($tipoLiquidacion === 'sac') {
+                    $resultado = $repo->calcularSacLiquidacion($vendedorId, $periodo);
+                    $adelantos = [];
+                } else {
                     $notasLiquidacion = $repo->notasParaLiquidacion($vendedorId, $periodo);
+                    if ($gastosDesde === '' || !$this->fechaValida($gastosDesde)) {
+                        $gastosDesde = $repo->fechaInicioAdelantos($vendedorId);
+                    }
+                    if (!$this->fechaValida($gastosHasta)) {
+                        $gastosHasta = date('Y-m-d');
+                    }
+                    if ($gastosDesde > $gastosHasta) $gastosDesde = $gastosHasta;
+                    $adelantos = $repo->adelantosDisponibles($vendedorId, $gastosDesde, $gastosHasta);
+                    $adelantoIds = array_map(static fn(array $a): int => (int)$a['id'], $adelantos);
+                    $resultado = $repo->calcularLiquidacion($vendedorId, $periodo, $adelantoIds, $gastosDesde, $gastosHasta);
                 }
-                if ($gastosDesde === '' || !$this->fechaValida($gastosDesde)) {
-                    $gastosDesde = $repo->fechaInicioAdelantos($vendedorId);
-                }
-                if (!$this->fechaValida($gastosHasta)) {
-                    $gastosHasta = date('Y-m-d');
-                }
-                if ($gastosDesde > $gastosHasta) $gastosDesde = $gastosHasta;
-                $adelantos = $repo->adelantosDisponibles($vendedorId, $gastosDesde, $gastosHasta);
-                $adelantoIds = array_map(static fn(array $a): int => (int)$a['id'], $adelantos);
-                $resultado = $repo->calcularLiquidacion($vendedorId, $periodo, $adelantoIds, $gastosDesde, $gastosHasta);
             } else {
                 $adelantos = [];
             }
@@ -429,6 +439,7 @@ final class EmpleadoController
             'adminUser' => $adminUser,
             'vendedores' => $vendedores,
             'vendedorId' => $vendedorId,
+            'tipoLiquidacion' => $tipoLiquidacion,
             'periodo' => $periodo,
             'resultado' => $resultado,
             'config' => $config,
@@ -437,7 +448,7 @@ final class EmpleadoController
             'gastosDesde' => $gastosDesde,
             'gastosHasta' => $gastosHasta,
             'csrf' => Csrf::token(),
-            'pageTitle' => 'Liquidar sueldo',
+            'pageTitle' => $tipoLiquidacion === 'sac' ? 'Liquidar SAC' : 'Liquidar sueldo',
         ]);
     }
 
@@ -448,12 +459,32 @@ final class EmpleadoController
         Csrf::check($_POST['_csrf'] ?? null);
 
         $vendedorId = (int)($_POST['vendedor_id'] ?? 0);
+        $tipoLiquidacion = trim((string)($_POST['tipo_liquidacion'] ?? 'sueldo'));
         $periodo = trim((string)($_POST['periodo'] ?? ''));
         $gastosDesde = trim((string)($_POST['gastos_desde'] ?? ''));
         $gastosHasta = trim((string)($_POST['gastos_hasta'] ?? ''));
         $adelantoIds = is_array($_POST['adelanto_ids'] ?? null) ? array_map('intval', $_POST['adelanto_ids']) : [];
 
-        if ($vendedorId <= 0 || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)
+        if ($tipoLiquidacion === 'sac') {
+            $importeTexto = str_replace(',', '.', trim((string)($_POST['sac_importe'] ?? '')));
+            if ($vendedorId <= 0 || !preg_match('/^\d{4}-S[12]$/', $periodo)
+                || !is_numeric($importeTexto) || (float)$importeTexto < 0 || (float)$importeTexto > 21474836.47) {
+                $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Datos inválidos para liquidar el SAC.'];
+                Response::redirect('/admin/empleados/liquidar?tipo_liquidacion=sac&vendedor_id=' . $vendedorId . '&periodo=' . urlencode($periodo));
+            }
+            try {
+                $repo = new EmpleadoRepo();
+                $importeCents = (int)round((float)$importeTexto * 100);
+                $liq = $repo->calcularSacLiquidacion($vendedorId, $periodo, $importeCents);
+                $repo->guardarLiquidacion($liq, (int)$adminUser['id']);
+                $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Liquidación SAC calculada y guardada.'];
+            } catch (\Throwable $e) {
+                $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
+            }
+            Response::redirect('/admin/empleados/liquidar?tipo_liquidacion=sac&vendedor_id=' . $vendedorId . '&periodo=' . urlencode($periodo));
+        }
+
+        if ($tipoLiquidacion !== 'sueldo' || $vendedorId <= 0 || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)
             || !$this->fechaValida($gastosDesde) || !$this->fechaValida($gastosHasta) || $gastosDesde > $gastosHasta) {
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Datos inválidos.'];
             Response::redirect('/admin/empleados/liquidar');
@@ -474,7 +505,7 @@ final class EmpleadoController
             $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
         }
 
-        Response::redirect('/admin/empleados/liquidar?vendedor_id=' . $vendedorId . '&periodo=' . $periodo
+        Response::redirect('/admin/empleados/liquidar?tipo_liquidacion=sueldo&vendedor_id=' . $vendedorId . '&periodo=' . $periodo
             . '&gastos_desde=' . urlencode($gastosDesde) . '&gastos_hasta=' . urlencode($gastosHasta));
     }
 

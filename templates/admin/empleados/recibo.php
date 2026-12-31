@@ -6,6 +6,7 @@ $detalle = $detalle ?? [];
 $adelantos = $adelantos ?? [];
 $empresa = $empresa ?? [];
 $fechaImpresion = $fechaImpresion ?? date('d/m/Y');
+$esSac = ($detalle['tipo_liquidacion'] ?? '') === 'sac';
 $baseCents = (int)($liquidacion['sueldo_base_cents'] ?? 0);
 $horasCents = (int)($liquidacion['horas_cents'] ?? 0);
 $comisionCents = (int)($liquidacion['comision_cents'] ?? 0);
@@ -15,7 +16,7 @@ if (!$adelantos && $totalBrutoCents > (int)($liquidacion['total_cents'] ?? 0)) {
     $descuentosCents = $totalBrutoCents - (int)$liquidacion['total_cents'];
 }
 
-$renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquidacion, $detalle, $adelantos, $baseCents, $horasCents, $comisionCents, $totalBrutoCents, $descuentosCents, $fechaImpresion): string {
+$renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquidacion, $detalle, $adelantos, $baseCents, $horasCents, $comisionCents, $totalBrutoCents, $descuentosCents, $fechaImpresion, $esSac): string {
     ob_start();
     ?>
     <section class="recibo-copia">
@@ -24,7 +25,7 @@ $renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquid
             <?php if (!empty($empresa['razon_emp'])): ?><div class="razon"><?= htmlspecialchars($empresa['razon_emp']) ?></div><?php endif; ?>
             <?php if (!empty($empresa['cuit'])): ?><div>CUIT: <?= htmlspecialchars($empresa['cuit']) ?></div><?php endif; ?>
         </header>
-        <h1>RECIBO DE SUELDO</h1>
+        <h1><?= $esSac ? 'RECIBO DE SAC (AGUINALDO)' : 'RECIBO DE SUELDO' ?></h1>
         <?php endif; ?>
 
         <div class="datos-empleado">
@@ -38,7 +39,7 @@ $renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquid
                 <div class="subtitulo">Haberes</div>
                 <table>
                     <tbody>
-                        <tr><td>Básico</td><td><?= Format::moneyFromCents($baseCents) ?></td></tr>
+                        <tr><td><?= $esSac ? 'SAC (aguinaldo)' : 'Básico' ?></td><td><?= Format::moneyFromCents($baseCents) ?></td></tr>
                         <?php if ($horasCents > 0 || (float)($detalle['total_horas'] ?? 0) > 0): ?>
                         <tr><td>Horas trabajadas<?php if ((float)($detalle['total_horas'] ?? 0) > 0): ?> (<?= htmlspecialchars((string)$detalle['total_horas']) ?> h)<?php endif; ?></td><td><?= Format::moneyFromCents($horasCents) ?></td></tr>
                         <?php endif; ?>
@@ -86,7 +87,7 @@ $renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquid
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Recibo de sueldo - <?= htmlspecialchars($liquidacion['nombre'] ?? $liquidacion['username'] ?? '') ?></title>
+    <title><?= $esSac ? 'Recibo de SAC' : 'Recibo de sueldo' ?> - <?= htmlspecialchars($liquidacion['nombre'] ?? $liquidacion['username'] ?? '') ?></title>
     <style>
         @page { size: 210mm 297mm; margin: 6mm; }
         * { box-sizing: border-box; }

@@ -20,7 +20,8 @@
     </div>
     <div class="d-flex gap-2 screen-controls">
         <form method="get" class="d-flex gap-2 align-items-center">
-            <input class="form-control form-control-sm" type="month" name="periodo" value="<?= htmlspecialchars($periodo) ?>" onchange="this.form.submit()" style="width:160px" />
+            <input class="form-control form-control-sm" type="text" name="periodo" value="<?= htmlspecialchars($periodo) ?>" placeholder="YYYY-MM o YYYY-S1" style="width:170px" />
+            <button class="btn btn-outline-secondary btn-sm" type="submit">Filtrar</button>
             <a class="btn btn-accent btn-sm" href="/admin/empleados/liquidar"><i class="bi bi-calculator"></i> Nueva liquidación</a>
         </form>
         <button class="btn btn-outline-primary btn-sm" type="button" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir listado</button>
@@ -49,8 +50,9 @@
                 <tr><td colspan="9" class="text-muted text-center py-3">Sin liquidaciones.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($list as $liq): ?>
+                <?php $detalleLiquidacion = json_decode((string)($liq['detalle'] ?? ''), true); $esSac = is_array($detalleLiquidacion) && ($detalleLiquidacion['tipo_liquidacion'] ?? '') === 'sac'; ?>
                 <tr>
-                    <td class="fw-semibold"><?= htmlspecialchars($liq['periodo'] ?? '') ?></td>
+                    <td class="fw-semibold"><?= htmlspecialchars($liq['periodo'] ?? '') ?><?php if ($esSac): ?><br /><span class="badge bg-info text-dark">SAC</span><?php endif; ?></td>
                     <td><?= htmlspecialchars($liq['nombre'] ?? $liq['username'] ?? '') ?></td>
                     <td class="text-end"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($liq['sueldo_base_cents'] ?? 0)) ?></td>
                     <td class="text-end"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($liq['horas_cents'] ?? 0)) ?></td>
@@ -63,7 +65,7 @@
                     </td>
                     <td class="small text-muted"><?= htmlspecialchars(substr($liq['created_at'] ?? '', 0, 10)) ?></td>
                     <td class="text-end">
-                        <a class="btn btn-sm btn-outline-primary py-0 px-1" href="/admin/empleados/liquidaciones/<?= (int)$liq['id'] ?>/imprimir" target="_blank" title="Imprimir recibo de sueldo"><i class="bi bi-printer"></i></a>
+                        <a class="btn btn-sm btn-outline-primary py-0 px-1" href="/admin/empleados/liquidaciones/<?= (int)$liq['id'] ?>/imprimir" target="_blank" title="<?= $esSac ? 'Imprimir recibo de SAC' : 'Imprimir recibo de sueldo' ?>"><i class="bi bi-printer"></i></a>
                         <?php if ($liq['estado'] === 'calculada'): ?>
                         <form method="post" action="/admin/empleados/liquidaciones/pagar" style="display:inline">
                             <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />

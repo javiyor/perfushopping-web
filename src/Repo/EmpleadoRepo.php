@@ -813,6 +813,55 @@ final class EmpleadoRepo
         ];
     }
 
+    /** Calculates the SAC as half of the highest gross monthly salary recorded in the semester. */
+    public function calcularSacLiquidacion(int $vendedorId, string $periodo, ?int $importeCents = null): array
+    {
+        if (!preg_match('/^(\d{4})-S([12])$/', $periodo, $matches)) {
+            throw new \RuntimeException('El período del SAC debe ser un semestre válido.');
+        }
+        if (!$this->findConfig($vendedorId)) {
+            throw new \RuntimeException('El empleado no tiene configuración salarial.');
+        }
+
+        $year = (int)$matches[1];
+        $semestre = (int)$matches[2];
+        $primerMes = $semestre === 1 ? 1 : 7;
+        $desde = sprintf('%04d-%02d', $year, $primerMes);
+        $hasta = sprintf('%04d-%02d', $year, $primerMes + 5);
+        $st = Db::pdo()->prepare("SELECT COALESCE(MAX(sueldo_base_cents + horas_cents + comision_cents), 0)
+            FROM empleado_liquidacion
+            WHERE admin_user_id=:uid AND periodo>=:desde AND periodo<=:hasta AND estado<>'anulada'
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.tipo_liquidacion')), '')<>'sac'");
+        $st->execute([':uid' => $vendedorId, ':desde' => $desde, ':hasta' => $hasta]);
+        $mayorSueldoCents = (int)$st->fetchColumn();
+        $importeCalculado = (int)round($mayorSueldoCents / 2);
+        $importe = $importeCents ?? $importeCalculado;
+        if ($importe < 0) throw new \RuntimeException('El importe del SAC no puede ser negativo.');
+
+        return [
+            'admin_user_id' => $vendedorId,
+            'periodo' => $periodo,
+            'tipo' => 'sac',
+            'sueldo_base_cents' => $importe,
+            'horas_cents' => 0,
+            'comision_cents' => 0,
+            'adelanto_cents' => 0,
+            'adelanto_ids' => [],
+            'adelantos_desde' => '',
+            'adelantos_hasta' => '',
+            'total_cents' => $importe,
+            'sac_mayor_sueldo_cents' => $mayorSueldoCents,
+            'sac_importe_calculado_cents' => $importeCalculado,
+            'detalle' => json_encode([
+                'tipo_liquidacion' => 'sac',
+                'semestre' => $semestre,
+                'mayor_sueldo_bruto_cents' => $mayorSueldoCents,
+                'importe_calculado_cents' => $importeCalculado,
+                'importe_cents' => $importe,
+            ], JSON_UNESCAPED_UNICODE),
+        ];
+    }
+
     public function guardarLiquidacion(array $liq, int $createdBy): int
     {
         // Table creation may implicitly commit; initialize before the transaction starts.
@@ -820,8 +869,19 @@ final class EmpleadoRepo
         $pdo = Db::pdo();
         $pdo->beginTransaction();
         try {
-        $adelantoIds = (array)($liq['adelanto_ids'] ?? []);
-        $adelantos = $this->adelantosSeleccionados(
+        $detalle = json_decode((string)($liq['detalle'] ?? ''), true);
+        $esSac = is_array($detalle) && ($detalle['tipo_liquidacion'] ?? '') === 'sac';
+        if ($esSac) {
+            $duplicado = $pdo->prepare("SELECT COUNT(*) FROM empleado_liquidacion
+                WHERE admin_user_id=:uid AND periodo=:periodo AND estado<>'anulada'
+                  AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.tipo_liquidacion')), '')='sac'");
+            $duplicado->execute([':uid' => (int)$liq['admin_user_id'], ':periodo' => (string)$liq['periodo']]);
+            if ((int)$duplicado->fetchColumn() > 0) {
+                throw new \RuntimeException('Ya existe una liquidación SAC activa para este semestre. Anulá la anterior para registrar otra.');
+            }
+        }
+        $adelantoIds = $esSac ? [] : (array)($liq['adelanto_ids'] ?? []);
+        $adelantos = $esSac ? [] : $this->adelantosSeleccionados(
             (int)$liq['admin_user_id'],
             $adelantoIds,
             (string)($liq['adelantos_desde'] ?? ''),
@@ -834,10 +894,14 @@ final class EmpleadoRepo
         }
         $adelantoCents = array_sum(array_map(static fn(array $a): int => (int)$a['importe_cents'], $adelantos));
         $liq['adelanto_cents'] = $adelantoCents;
-        $liq['total_cents'] = (int)$liq['sueldo_base_cents'] + (int)$liq['horas_cents'] + (int)$liq['comision_cents'] - $adelantoCents;
-        $detalle = json_decode((string)($liq['detalle'] ?? ''), true);
+        if ($esSac) {
+            $liq['total_cents'] = (int)$liq['sueldo_base_cents'];
+        } else {
+            $liq['total_cents'] = (int)$liq['sueldo_base_cents'] + (int)$liq['horas_cents'] + (int)$liq['comision_cents'] - $adelantoCents;
+        }
         if (is_array($detalle)) {
             $detalle['adelanto_cents'] = $adelantoCents;
+            if ($esSac) $detalle['importe_cents'] = (int)$liq['total_cents'];
             $liq['detalle'] = json_encode($detalle);
         }
         $st = $pdo->prepare('

@@ -1,7 +1,7 @@
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
-        <h4 class="fw-bold mb-1">Liquidar sueldo</h4>
-        <p class="text-muted small">Calculá sueldo + horas + comisiones por período</p>
+        <h4 class="fw-bold mb-1"><?= ($tipoLiquidacion ?? 'sueldo') === 'sac' ? 'Liquidar SAC (aguinaldo)' : 'Liquidar sueldo' ?></h4>
+        <p class="text-muted small"><?= ($tipoLiquidacion ?? 'sueldo') === 'sac' ? 'El cálculo sugerido es la mitad del mayor sueldo bruto registrado en el semestre.' : 'Calculá sueldo + horas + comisiones por período' ?></p>
     </div>
     <a class="btn btn-outline-secondary btn-sm" href="/admin/empleados/liquidaciones">Ver liquidaciones</a>
 </div>
@@ -9,6 +9,13 @@
 <div class="card shadow-sm mb-3">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label class="form-label small">Tipo de liquidación</label>
+                <select class="form-select form-select-sm" name="tipo_liquidacion" onchange="this.form.submit()">
+                    <option value="sueldo" <?= ($tipoLiquidacion ?? 'sueldo') === 'sueldo' ? 'selected' : '' ?>>Sueldo mensual</option>
+                    <option value="sac" <?= ($tipoLiquidacion ?? 'sueldo') === 'sac' ? 'selected' : '' ?>>SAC (aguinaldo)</option>
+                </select>
+            </div>
             <div class="col-auto">
                 <label class="form-label small">Vendedor</label>
                 <select class="form-select form-select-sm" name="vendedor_id" onchange="this.form.submit()">
@@ -22,9 +29,19 @@
             </div>
             <div class="col-auto">
                 <label class="form-label small">Período</label>
+                <?php if (($tipoLiquidacion ?? 'sueldo') === 'sac'): ?>
+                <select class="form-select form-select-sm" name="periodo" onchange="this.form.submit()">
+                    <?php for ($year = (int)date('Y'); $year >= (int)date('Y') - 5; $year--): ?>
+                        <?php foreach ([1, 2] as $semestre): $opcionPeriodo = $year . '-S' . $semestre; ?>
+                        <option value="<?= htmlspecialchars($opcionPeriodo) ?>" <?= $periodo === $opcionPeriodo ? 'selected' : '' ?>><?= $semestre ?>° semestre <?= $year ?></option>
+                        <?php endforeach; ?>
+                    <?php endfor; ?>
+                </select>
+                <?php else: ?>
                 <input class="form-control form-control-sm" type="month" name="periodo" value="<?= htmlspecialchars($periodo) ?>" onchange="this.form.submit()" />
+                <?php endif; ?>
             </div>
-            <?php if ($vendedorId > 0 && $config): ?>
+            <?php if ($vendedorId > 0 && $config && ($tipoLiquidacion ?? 'sueldo') !== 'sac'): ?>
             <div class="col-auto">
                 <label class="form-label small">Gastos desde</label>
                 <input class="form-control form-control-sm" type="date" name="gastos_desde" value="<?= htmlspecialchars($gastosDesde ?? '') ?>" required />
@@ -43,10 +60,11 @@
 <form method="post" action="/admin/empleados/liquidar/guardar" id="liquidacionForm">
     <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
     <input type="hidden" name="vendedor_id" value="<?= $vendedorId ?>" />
+    <input type="hidden" name="tipo_liquidacion" value="<?= htmlspecialchars($tipoLiquidacion ?? 'sueldo') ?>" />
     <input type="hidden" name="periodo" value="<?= htmlspecialchars($periodo) ?>" />
     <input type="hidden" name="gastos_desde" value="<?= htmlspecialchars($gastosDesde ?? '') ?>" />
     <input type="hidden" name="gastos_hasta" value="<?= htmlspecialchars($gastosHasta ?? '') ?>" />
-<?php if (!empty($notasLiquidacion)): ?>
+<?php if (($tipoLiquidacion ?? 'sueldo') !== 'sac' && !empty($notasLiquidacion)): ?>
     <div class="alert alert-warning mb-3" role="status">
         <div class="fw-semibold mb-2"><i class="bi bi-bell-fill"></i> Avisos para esta liquidación (<?= count($notasLiquidacion) ?>)</div>
         <?php foreach ($notasLiquidacion as $indiceAviso => $aviso): ?>
@@ -58,6 +76,52 @@
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
+<?php if (($tipoLiquidacion ?? 'sueldo') === 'sac'): ?>
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold">Cálculo del SAC</div>
+            <div class="card-body">
+                <p class="mb-2">Período semestral: <strong><?= htmlspecialchars($periodo) ?></strong></p>
+                <p class="mb-2">Mayor sueldo bruto registrado en el semestre:</p>
+                <div class="fs-4 fw-bold mb-2"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($resultado['sac_mayor_sueldo_cents'] ?? 0)) ?></div>
+                <?php if ((int)($resultado['sac_mayor_sueldo_cents'] ?? 0) <= 0): ?>
+                <div class="alert alert-warning py-2 small">No hay liquidaciones de sueldo registradas para este semestre. El importe sugerido es $0; podés ingresar el importe correspondiente manualmente.</div>
+                <?php endif; ?>
+                <p class="text-muted small mb-0">Se toma el mayor sueldo mensual registrado (sueldo base + horas + comisiones), excluyendo liquidaciones anuladas y otros SAC. El importe sugerido es el 50%; podés modificarlo antes de guardar.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">Liquidación SAC</div>
+            <div class="card-body">
+                <div class="small mb-3"><strong>Empleado:</strong> <?= htmlspecialchars($config['nombre'] ?? '') ?></div>
+                <div class="small mb-3"><strong>Período:</strong> <?= htmlspecialchars($periodo) ?></div>
+                <label class="form-label fw-semibold" for="sacImporte">Importe a liquidar</label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input class="form-control" id="sacImporte" name="sac_importe" type="number" min="0" step="0.01" required value="<?= number_format(((int)($resultado['sac_importe_calculado_cents'] ?? 0)) / 100, 2, '.', '') ?>" />
+                </div>
+                <div class="form-text">Importe sugerido (50%): <?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($resultado['sac_importe_calculado_cents'] ?? 0)) ?></div>
+                <div class="d-flex justify-content-between fw-bold mt-3" style="font-size:20px">
+                    <span>SALDO A PAGAR:</span>
+                    <span id="liquidacionTotal"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($resultado['total_cents'] ?? 0)) ?></span>
+                </div>
+                <button class="btn btn-accent w-100 py-2 fw-bold mt-3" type="submit" onclick="return confirm('Guardar esta liquidación de SAC?')"><i class="bi bi-calculator"></i> Guardar liquidación SAC</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function(){
+    const input = document.getElementById('sacImporte');
+    const total = document.getElementById('liquidacionTotal');
+    const fmt = new Intl.NumberFormat('es-AR', {style:'currency', currency:'ARS'});
+    input.addEventListener('input', function(){ total.textContent = fmt.format(Number(input.value) || 0); });
+})();
+</script>
+<?php else: ?>
 <div class="row g-3">
     <div class="col-lg-7">
         <div class="card shadow-sm">
@@ -148,6 +212,7 @@
     document.querySelectorAll('.adelanto-check').forEach(function(input){ input.addEventListener('change', update); });
 })();
 </script>
+<?php endif; ?>
 <?php elseif ($vendedorId > 0 && !$config): ?>
 <div class="alert alert-warning">Este vendedor no tiene configuración salarial. <a href="/admin/empleados/<?= $vendedorId ?>">Configurar ahora</a></div>
 <?php endif; ?>
