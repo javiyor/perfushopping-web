@@ -320,8 +320,9 @@ $sucursalId = $auth->getSucursalId();
     private function urlCajaGeneralConFiltrosActuales(): string
     {
         $query = [];
-        $tipo = trim((string)($_GET['tipo'] ?? ''));
-        if (in_array($tipo, ['ingreso', 'egreso'], true)) $query['tipo'] = $tipo;
+        $tipo = trim((string)($_GET['tipo'] ?? 'egreso'));
+        if (!in_array($tipo, ['ingreso', 'egreso', 'todos'], true)) $tipo = 'egreso';
+        $query['tipo'] = $tipo;
         foreach (['desde', 'hasta'] as $campo) {
             $valor = trim((string)($_GET[$campo] ?? ''));
             if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $valor) && strtotime($valor)) {
@@ -338,7 +339,8 @@ $sucursalId = $auth->getSucursalId();
         $auth = new AdminAuthService();
         $adminUser = $auth->requireRol('superadmin');
 
-        $tipo = trim((string)($_GET['tipo'] ?? ''));
+        $tipo = trim((string)($_GET['tipo'] ?? 'egreso'));
+        if (!in_array($tipo, ['ingreso', 'egreso', 'todos'], true)) $tipo = 'egreso';
         $desde = trim((string)($_GET['desde'] ?? ''));
         $hasta = trim((string)($_GET['hasta'] ?? ''));
         $q = trim((string)($_GET['q'] ?? ''));
@@ -350,7 +352,7 @@ $sucursalId = $auth->getSucursalId();
         }
 
         $repo = new CajaRepo();
-        $movimientos = $repo->movimientosGenerales($tipo ?: null, $desde ?: null, $hasta ?: null, $q);
+        $movimientos = $repo->movimientosGenerales($tipo === 'todos' ? null : $tipo, $desde ?: null, $hasta ?: null, $q);
         $totales = $repo->totalMovimientosGenerales($desde ?: null, $hasta ?: null);
         $totalesControl = $repo->totalesGeneralesControl($desde ?: null, $hasta ?: null);
         $pasajeNoControlado = $repo->totalPasajeGeneralNoControlado($desde ?: null, $hasta ?: null);
@@ -465,19 +467,35 @@ $sucursalId = $auth->getSucursalId();
         Csrf::check($_POST['_csrf'] ?? null);
 
         $id = (int)($_POST['id'] ?? 0);
-        $accion = (string)($_POST['accion'] ?? 'controlar');
 
         if ($id <= 0) {
             Response::redirect($this->urlCajaGeneralConFiltrosActuales());
         }
 
         $repo = new CajaRepo();
-        if ($accion === 'descontrolar') {
-            $repo->descontrolarMovimientoGeneral($id);
-        } else {
-            $repo->controlarMovimientoGeneral($id, (int)$adminUser['id']);
-        }
+        $repo->controlarMovimientoGeneral($id, (int)$adminUser['id']);
 
+        Response::redirect($this->urlCajaGeneralConFiltrosActuales());
+    }
+
+    public function editarMovimientoGeneral(array $params): void
+    {
+        $auth = new AdminAuthService();
+        $adminUser = $auth->requireRol('superadmin');
+        Csrf::check($_POST['_csrf'] ?? null);
+
+        $id = (int)($_POST['id'] ?? 0);
+        $concepto = trim((string)($_POST['concepto'] ?? ''));
+        $monto = self::pesosACents($_POST['monto'] ?? 0);
+        try {
+            if ($id <= 0 || $concepto === '' || $monto <= 0) {
+                throw new \RuntimeException('Completá un concepto y un monto mayor a cero.');
+            }
+            (new CajaRepo())->actualizarMovimientoGeneralNoControlado($id, $concepto, $monto);
+            $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Movimiento de Caja General actualizado.'];
+        } catch (\Throwable $e) {
+            $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
+        }
         Response::redirect($this->urlCajaGeneralConFiltrosActuales());
     }
 

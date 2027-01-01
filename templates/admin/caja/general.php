@@ -30,6 +30,80 @@ $filterActionSuffix = $filterActionParams ? '?' . http_build_query($filterAction
     </div>
 </div>
 
+<div class="modal fade" id="modalEditarMovimientoGeneral" tabindex="-1" aria-labelledby="modalEditarMovimientoGeneralLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" action="/admin/caja/general/editar<?= htmlspecialchars($filterActionSuffix) ?>" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalEditarMovimientoGeneralLabel">Modificar movimiento de Caja General</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                <input type="hidden" name="id" id="movimientoGeneralId" />
+                <div class="mb-3">
+                    <label class="form-label" for="movimientoGeneralConcepto">Concepto</label>
+                    <input class="form-control" name="concepto" id="movimientoGeneralConcepto" maxlength="255" required />
+                </div>
+                <div>
+                    <label class="form-label" for="movimientoGeneralMonto">Monto</label>
+                    <div class="input-group"><span class="input-group-text">$</span><input class="form-control" name="monto" id="movimientoGeneralMonto" type="number" min="0.01" step="0.01" required /></div>
+                </div>
+                <div class="form-text mt-2">Solo se pueden modificar movimientos pendientes de control.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function(){
+    const modal = document.getElementById('modalEditarMovimientoGeneral');
+    modal.addEventListener('show.bs.modal', function(event){
+        const trigger = event.relatedTarget;
+        document.getElementById('movimientoGeneralId').value = trigger.dataset.id || '';
+        document.getElementById('movimientoGeneralConcepto').value = trigger.dataset.concepto || '';
+        document.getElementById('movimientoGeneralMonto').value = trigger.dataset.monto || '';
+    });
+})();
+</script>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+        <form method="get" action="/admin/caja/general" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label class="form-label small mb-1">Movimientos</label>
+                <select class="form-select form-select-sm" name="tipo">
+                    <option value="egreso" <?= $tipo === 'egreso' ? 'selected' : '' ?>>Egresos</option>
+                    <option value="ingreso" <?= $tipo === 'ingreso' ? 'selected' : '' ?>>Ingresos</option>
+                    <option value="todos" <?= $tipo === 'todos' ? 'selected' : '' ?>>Todos</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-1">Desde</label>
+                <input class="form-control form-control-sm" name="desde" type="date" value="<?= htmlspecialchars($desde) ?>" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-1">Hasta</label>
+                <input class="form-control form-control-sm" name="hasta" type="date" value="<?= htmlspecialchars($hasta) ?>" />
+            </div>
+            <div class="col">
+                <label class="form-label small mb-1">Buscar movimiento</label>
+                <input class="form-control form-control-sm" name="q" placeholder="Concepto u origen" value="<?= htmlspecialchars($q) ?>" />
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-funnel"></i> Filtrar</button>
+                <a class="btn btn-outline-secondary btn-sm" href="/admin/caja/general">Limpiar</a>
+            </div>
+        </form>
+        <div class="form-text">Egresos se muestran por defecto. El filtro de tipo afecta solo a Movimientos; las fechas aplican también al resumen.</div>
+    </div>
+</div>
+
+<section class="card shadow-sm mb-3">
+    <div class="card-header bg-white fw-semibold">Resumen de cajas · ingresos, egresos y control</div>
+    <div class="card-body">
 <div class="row g-3 mb-3">
     <div class="col-6 col-md-3">
         <div class="card-dashboard text-center p-3">
@@ -83,6 +157,8 @@ $filterActionSuffix = $filterActionParams ? '?' . http_build_query($filterAction
         </div>
     </div>
 </div>
+    </div>
+</section>
 
 <div class="card shadow-sm mb-3">
     <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
@@ -259,35 +335,6 @@ $filterActionSuffix = $filterActionParams ? '?' . http_build_query($filterAction
             </div>
         </div>
 
-        <div class="card shadow-sm">
-            <div class="card-header bg-white fw-semibold">Filtros</div>
-            <div class="card-body">
-                <form method="get" action="/admin/caja/general">
-                    <div class="mb-2">
-                        <label class="small">Tipo</label>
-                        <select class="form-select form-select-sm" name="tipo">
-                            <option value="">Todos</option>
-                            <option value="ingreso" <?= $tipo === 'ingreso' ? 'selected' : '' ?>>Ingresos</option>
-                            <option value="egreso" <?= $tipo === 'egreso' ? 'selected' : '' ?>>Egresos</option>
-                        </select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="small">Desde</label>
-                        <input class="form-control form-control-sm" name="desde" type="date" value="<?= htmlspecialchars($desde) ?>" />
-                    </div>
-                    <div class="mb-2">
-                        <label class="small">Hasta</label>
-                        <input class="form-control form-control-sm" name="hasta" type="date" value="<?= htmlspecialchars($hasta) ?>" />
-                    </div>
-                    <div class="mb-2">
-                        <label class="small">Buscar</label>
-                        <input class="form-control form-control-sm" name="q" placeholder="Concepto u origen" value="<?= htmlspecialchars($q) ?>" />
-                    </div>
-                    <button class="btn btn-outline-primary btn-sm w-100" type="submit"><i class="bi bi-funnel"></i> Filtrar</button>
-                    <a class="btn btn-outline-secondary btn-sm w-100 mt-1" href="/admin/caja/general">Limpiar</a>
-                </form>
-            </div>
-        </div>
     </div>
 
     <div class="col-lg-8">
@@ -315,6 +362,7 @@ $filterActionSuffix = $filterActionParams ? '?' . http_build_query($filterAction
                         <?php else: ?>
                             <?php foreach ($movimientos as $m): ?>
                                 <?php $origenLabels = ['cierre_caja'=>'Cierre caja','directo'=>'Directo','gasto'=>'Gasto','deposito_banco'=>'Depósito banco','retiro_banco'=>'Retiro banco','envio'=>'Envío']; ?>
+                                <?php $movimientoControlado = !empty($m['controlado']) || !empty($m['controlado_resumen']); ?>
                                 <tr>
                                     <td class="small"><?= date('d/m/Y H:i', strtotime($m['created_at'] ?? '')) ?></td>
                                     <td><span class="badge bg-<?= $m['tipo'] === 'ingreso' ? 'success' : 'danger' ?>"><?= htmlspecialchars($m['tipo']) ?></span></td>
@@ -322,7 +370,7 @@ $filterActionSuffix = $filterActionParams ? '?' . http_build_query($filterAction
                                     <td><?= htmlspecialchars((string)($m['concepto'] ?? '')) ?></td>
                                     <td class="text-end fw-bold"><?= Format::moneyFromCents((int)($m['monto_cents'] ?? 0)) ?></td>
                                     <td>
-                                        <?php if ($m['controlado']): ?>
+                                        <?php if ($movimientoControlado): ?>
                                             <span class="badge bg-success"><i class="bi bi-check-lg"></i> Controlado</span>
                                             <div class="small text-muted"><?= htmlspecialchars((string)($m['controlado_por_nombre'] ?? '')) ?></div>
                                         <?php else: ?>
@@ -330,17 +378,15 @@ $filterActionSuffix = $filterActionParams ? '?' . http_build_query($filterAction
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <form method="post" action="/admin/caja/general/controlar<?= htmlspecialchars($filterActionSuffix) ?>" style="display:inline">
-                                            <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
-                                            <input type="hidden" name="id" value="<?= (int)$m['id'] ?>" />
-                                            <?php if ($m['controlado']): ?>
-                                                <input type="hidden" name="accion" value="descontrolar" />
-                                                <button class="btn btn-outline-warning btn-sm" title="Descontrolar"><i class="bi bi-x-lg"></i></button>
-                                            <?php else: ?>
+                                        <?php if (!$movimientoControlado): ?>
+                                            <button class="btn btn-outline-primary btn-sm" type="button" title="Modificar" data-bs-toggle="modal" data-bs-target="#modalEditarMovimientoGeneral" data-id="<?= (int)$m['id'] ?>" data-concepto="<?= htmlspecialchars((string)($m['concepto'] ?? ''), ENT_QUOTES) ?>" data-monto="<?= number_format(((int)($m['monto_cents'] ?? 0)) / 100, 2, '.', '') ?>"><i class="bi bi-pencil"></i></button>
+                                            <form method="post" action="/admin/caja/general/controlar<?= htmlspecialchars($filterActionSuffix) ?>" style="display:inline">
+                                                <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf ?? '') ?>" />
+                                                <input type="hidden" name="id" value="<?= (int)$m['id'] ?>" />
                                                 <input type="hidden" name="accion" value="controlar" />
                                                 <button class="btn btn-outline-success btn-sm" title="Controlar"><i class="bi bi-check-lg"></i></button>
-                                            <?php endif; ?>
-                                        </form>
+                                            </form>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

@@ -553,6 +553,7 @@ $router->get('/admin/caja/general', [AdminCajaController::class, 'general']);
 $router->post('/admin/caja/general/guardar', [AdminCajaController::class, 'storeGeneralMovimiento']);
 $router->post('/admin/caja/general/transferir', [AdminCajaController::class, 'storeTransferencia']);
 $router->post('/admin/caja/general/controlar', [AdminCajaController::class, 'controlarMovimiento']);
+$router->post('/admin/caja/general/editar', [AdminCajaController::class, 'editarMovimientoGeneral']);
 $router->post('/admin/caja/cierre/controlar', [AdminCajaController::class, 'controlarCierre']);
 $router->get('/admin/caja/apertura/ajuste', [AdminCajaController::class, 'solicitarAjusteForm']);
 $router->post('/admin/caja/apertura/ajuste/guardar', [AdminCajaController::class, 'solicitarAjusteStore']);

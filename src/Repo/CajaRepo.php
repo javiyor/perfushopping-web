@@ -567,12 +567,18 @@ final class CajaRepo
 
     public function movimientosGenerales(?string $tipo = null, ?string $desde = null, ?string $hasta = null, string $q = ''): array
     {
+        $this->ensureGeneralMovimientos();
+        $this->ensureCierreControles();
         try {
             $sql = '
-                SELECT cg.*, a.nombre AS created_by_nombre, c.nombre AS controlado_por_nombre
+                SELECT cg.*,
+                       CASE WHEN cc.controlado_por IS NOT NULL THEN 1 ELSE cg.controlado END AS controlado_resumen,
+                       COALESCE(cg.controlado_por, cc.controlado_por) AS controlado_por_resumen,
+                       a.nombre AS created_by_nombre, c.nombre AS controlado_por_nombre
                 FROM caja_general_movimientos cg
                 LEFT JOIN admin_users a ON a.id = cg.created_by
-                LEFT JOIN admin_users c ON c.id = cg.controlado_por
+                LEFT JOIN caja_cierre_controles cc ON cg.origen = \'cierre_caja\' AND cc.caja_id = cg.origen_id
+                LEFT JOIN admin_users c ON c.id = COALESCE(cg.controlado_por, cc.controlado_por)
                 WHERE 1=1
             ';
             $params = [];
@@ -607,6 +613,7 @@ final class CajaRepo
 
     public function totalMovimientosGenerales(?string $desde = null, ?string $hasta = null): array
     {
+        $this->ensureGeneralMovimientos();
         try {
             $sql = "
                 SELECT
@@ -636,10 +643,23 @@ final class CajaRepo
     public function controlarMovimientoGeneral(int $id, int $adminUserId): void
     {
         try {
+            $this->ensureGeneralMovimientos();
+            $this->ensureCierreControles();
+            $st = Db::pdo()->prepare('SELECT cg.origen, cg.origen_id
+                FROM caja_general_movimientos cg
+                LEFT JOIN caja_cierre_controles cc ON cg.origen=\'cierre_caja\' AND cc.caja_id=cg.origen_id
+                WHERE cg.id=:id AND cg.controlado=0 AND cc.controlado_por IS NULL LIMIT 1');
+            $st->execute([':id' => $id]);
+            $mov = $st->fetch();
+            if (!$mov) return;
+            if (($mov['origen'] ?? '') === 'cierre_caja' && (int)($mov['origen_id'] ?? 0) > 0) {
+                $this->controlarCierre((int)$mov['origen_id'], $adminUserId);
+                return;
+            }
             $st = Db::pdo()->prepare('
                 UPDATE caja_general_movimientos
                 SET controlado = 1, controlado_por = :cp, controlado_at = NOW()
-                WHERE id = :i LIMIT 1
+                WHERE id = :i AND controlado = 0 LIMIT 1
             ');
             $st->execute([':cp' => $adminUserId, ':i' => $id]);
         } catch (\Throwable $e) {
@@ -862,6 +882,7 @@ final class CajaRepo
 
     public function controlarCierre(int $id, int $adminUserId): void
     {
+        $this->ensureGeneralMovimientos();
         $this->ensureCierreControles();
         try {
             Db::pdo()->prepare('
@@ -869,6 +890,10 @@ final class CajaRepo
                 VALUES (:id, :cp, NOW())
                 ON DUPLICATE KEY UPDATE controlado_por = :cp, controlado_at = NOW()
             ')->execute([':id' => $id, ':cp' => $adminUserId]);
+            Db::pdo()->prepare("UPDATE caja_general_movimientos
+                SET controlado=1, controlado_por=:cp, controlado_at=NOW()
+                WHERE origen='cierre_caja' AND origen_id=:id")
+                ->execute([':cp' => $adminUserId, ':id' => $id]);
         } catch (\Throwable $e) {
             error_log('CajaRepo::controlarCierre error: ' . $e->getMessage());
         }
@@ -876,9 +901,14 @@ final class CajaRepo
 
     public function descontrolarCierre(int $id): void
     {
+        $this->ensureGeneralMovimientos();
         $this->ensureCierreControles();
         try {
             Db::pdo()->prepare('DELETE FROM caja_cierre_controles WHERE caja_id = :id LIMIT 1')->execute([':id' => $id]);
+            Db::pdo()->prepare("UPDATE caja_general_movimientos
+                SET controlado=0, controlado_por=NULL, controlado_at=NULL
+                WHERE origen='cierre_caja' AND origen_id=:id")
+                ->execute([':id' => $id]);
         } catch (\Throwable $e) {
             error_log('CajaRepo::descontrolarCierre error: ' . $e->getMessage());
         }
@@ -887,6 +917,8 @@ final class CajaRepo
     /** Ingresos/egresos de caja general discriminados por controlado. */
     public function totalesGeneralesControl(?string $desde = null, ?string $hasta = null): array
     {
+        $this->ensureGeneralMovimientos();
+        $this->ensureCierreControles();
         $out = [
             'ing_controlado' => 0, 'ing_no_controlado' => 0,
             'egr_controlado' => 0, 'egr_no_controlado' => 0,
@@ -894,20 +926,21 @@ final class CajaRepo
         try {
             $sql = "
                 SELECT
-                    COALESCE(SUM(CASE WHEN tipo = 'ingreso' AND controlado = 1 THEN monto_cents ELSE 0 END), 0) AS ing_controlado,
-                    COALESCE(SUM(CASE WHEN tipo = 'ingreso' AND (controlado = 0 OR controlado IS NULL) THEN monto_cents ELSE 0 END), 0) AS ing_no_controlado,
-                    COALESCE(SUM(CASE WHEN tipo = 'egreso' AND controlado = 1 THEN monto_cents ELSE 0 END), 0) AS egr_controlado,
-                    COALESCE(SUM(CASE WHEN tipo = 'egreso' AND (controlado = 0 OR controlado IS NULL) THEN monto_cents ELSE 0 END), 0) AS egr_no_controlado
-                FROM caja_general_movimientos
+                    COALESCE(SUM(CASE WHEN cg.tipo = 'ingreso' AND (cg.controlado = 1 OR cc.controlado_por IS NOT NULL) THEN cg.monto_cents ELSE 0 END), 0) AS ing_controlado,
+                    COALESCE(SUM(CASE WHEN cg.tipo = 'ingreso' AND cg.controlado = 0 AND cc.controlado_por IS NULL THEN cg.monto_cents ELSE 0 END), 0) AS ing_no_controlado,
+                    COALESCE(SUM(CASE WHEN cg.tipo = 'egreso' AND (cg.controlado = 1 OR cc.controlado_por IS NOT NULL) THEN cg.monto_cents ELSE 0 END), 0) AS egr_controlado,
+                    COALESCE(SUM(CASE WHEN cg.tipo = 'egreso' AND cg.controlado = 0 AND cc.controlado_por IS NULL THEN cg.monto_cents ELSE 0 END), 0) AS egr_no_controlado
+                FROM caja_general_movimientos cg
+                LEFT JOIN caja_cierre_controles cc ON cg.origen = 'cierre_caja' AND cc.caja_id = cg.origen_id
                 WHERE 1=1
             ";
             $params = [];
             if ($desde !== null && $desde !== '') {
-                $sql .= ' AND DATE(created_at) >= :desde';
+                $sql .= ' AND DATE(cg.created_at) >= :desde';
                 $params[':desde'] = $desde;
             }
             if ($hasta !== null && $hasta !== '') {
-                $sql .= ' AND DATE(created_at) <= :hasta';
+                $sql .= ' AND DATE(cg.created_at) <= :hasta';
                 $params[':hasta'] = $hasta;
             }
             $st = Db::pdo()->prepare($sql);
@@ -924,6 +957,7 @@ final class CajaRepo
 
     public function saldoGeneral(): int
     {
+        $this->ensureGeneralMovimientos();
         try {
             $st = Db::pdo()->query("
                 SELECT COALESCE(SUM(CASE WHEN tipo = 'ingreso' THEN monto_cents ELSE 0 END), 0)
@@ -1617,6 +1651,37 @@ final class CajaRepo
     {
         Db::pdo()->prepare('UPDATE caja_general_movimientos SET monto_cents = :m WHERE id = :i LIMIT 1')
             ->execute([':m' => $montoCents, ':i' => $id]);
+    }
+
+    public function actualizarMovimientoGeneralNoControlado(int $id, string $concepto, int $montoCents): void
+    {
+        $this->ensureGeneralMovimientos();
+        $this->ensureCierreControles();
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare('SELECT cg.origen, cg.origen_id, cg.controlado, cc.controlado_por AS cierre_controlado_por
+                FROM caja_general_movimientos cg
+                LEFT JOIN caja_cierre_controles cc ON cg.origen=\'cierre_caja\' AND cc.caja_id=cg.origen_id
+                WHERE cg.id=:id FOR UPDATE');
+            $st->execute([':id' => $id]);
+            $movimiento = $st->fetch();
+            if (!$movimiento) throw new \RuntimeException('No se encontró el movimiento de Caja General.');
+            if ((int)($movimiento['controlado'] ?? 0) === 1 || !empty($movimiento['cierre_controlado_por'])) {
+                throw new \RuntimeException('Solo se pueden modificar movimientos que todavía no estén controlados.');
+            }
+
+            $pdo->prepare('UPDATE caja_general_movimientos SET concepto=:concepto, monto_cents=:monto WHERE id=:id AND controlado=0 LIMIT 1')
+                ->execute([':concepto' => $concepto, ':monto' => $montoCents, ':id' => $id]);
+            if (($movimiento['origen'] ?? '') === 'cierre_caja' && (int)($movimiento['origen_id'] ?? 0) > 0) {
+                $pdo->prepare('UPDATE caja_aperturas SET monto_retirado_cents=:monto WHERE id=:id LIMIT 1')
+                    ->execute([':monto' => $montoCents, ':id' => (int)$movimiento['origen_id']]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 
     public function eliminarMovimientoGeneral(int $id): void
