@@ -51,6 +51,7 @@
                 <?php endif; ?>
                 <?php foreach ($list as $liq): ?>
                 <?php $detalleLiquidacion = json_decode((string)($liq['detalle'] ?? ''), true); if (!is_array($detalleLiquidacion)) $detalleLiquidacion = []; $esSac = ($detalleLiquidacion['tipo_liquidacion'] ?? '') === 'sac'; ?>
+                <?php $formasPagoTexto = ''; if (!empty($detalleLiquidacion['pagos']) && is_array($detalleLiquidacion['pagos'])) { $formas = []; foreach ($detalleLiquidacion['pagos'] as $pago) { $forma = ($pago['forma_pago'] ?? '') === 'transferencia' ? 'Transferencia' : 'Efectivo'; if (($pago['forma_pago'] ?? '') === 'transferencia' && !empty($pago['banco_nombre'])) $forma .= ' · ' . (string)$pago['banco_nombre']; $formas[] = $forma; } $formasPagoTexto = implode(' + ', $formas); } elseif (!empty($detalleLiquidacion['forma_pago'])) { $formasPagoTexto = $detalleLiquidacion['forma_pago'] === 'transferencia' ? 'Transferencia' : ($detalleLiquidacion['forma_pago'] === 'mixto' ? 'Pago dividido' : 'Efectivo'); if ($detalleLiquidacion['forma_pago'] === 'transferencia' && !empty($detalleLiquidacion['banco_nombre'])) $formasPagoTexto .= ' · ' . (string)$detalleLiquidacion['banco_nombre']; } ?>
                 <tr>
                     <td class="fw-semibold"><?= htmlspecialchars($liq['periodo'] ?? '') ?><?php if ($esSac): ?><br /><span class="badge bg-info text-dark">SAC</span><?php endif; ?></td>
                     <td><?= htmlspecialchars($liq['nombre'] ?? $liq['username'] ?? '') ?></td>
@@ -62,12 +63,9 @@
                         <span class="badge bg-<?= $liq['estado'] === 'pagada' ? 'success' : ($liq['estado'] === 'anulada' ? 'secondary' : 'warning') ?>">
                             <?= htmlspecialchars($liq['estado'] ?? '') ?>
                         </span>
-                        <?php if ($liq['estado'] === 'pagada' && !empty($detalleLiquidacion['forma_pago'])): ?>
+                        <?php if ($liq['estado'] === 'pagada' && $formasPagoTexto !== ''): ?>
                         <div class="small text-muted mt-1">
-                            <?= $detalleLiquidacion['forma_pago'] === 'transferencia' ? 'Transferencia' : 'Efectivo' ?>
-                            <?php if ($detalleLiquidacion['forma_pago'] === 'transferencia' && !empty($detalleLiquidacion['banco_nombre'])): ?>
-                            · <?= htmlspecialchars((string)$detalleLiquidacion['banco_nombre']) ?>
-                            <?php endif; ?>
+                            <?= htmlspecialchars($formasPagoTexto) ?>
                         </div>
                         <?php endif; ?>
                     </td>

@@ -213,6 +213,18 @@ final class GastoRepo
         return $st->fetchAll();
     }
 
+    /** First account configured for salary expenses, matching the expense form's rule. */
+    public function cuentaSueldo(): ?array
+    {
+        foreach ($this->cuentas() as $cuenta) {
+            if (stripos((string)($cuenta['nomcta1'] ?? ''), 'sueldo') !== false
+                || stripos((string)($cuenta['nomcta'] ?? ''), 'sueldo') !== false) {
+                return $cuenta;
+            }
+        }
+        return null;
+    }
+
     public function update(int $id, array $data): void
     {
         $pk = $this->pkColumn();

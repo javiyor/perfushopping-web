@@ -11,6 +11,20 @@ $baseCents = (int)($liquidacion['sueldo_base_cents'] ?? 0);
 $horasCents = (int)($liquidacion['horas_cents'] ?? 0);
 $comisionCents = (int)($liquidacion['comision_cents'] ?? 0);
 $totalBrutoCents = $baseCents + $horasCents + $comisionCents;
+$formasPagoTexto = '';
+if (!empty($detalle['pagos']) && is_array($detalle['pagos'])) {
+    $formas = [];
+    foreach ($detalle['pagos'] as $pago) {
+        $forma = ($pago['forma_pago'] ?? '') === 'transferencia' ? 'Transferencia' : 'Efectivo';
+        if (($pago['forma_pago'] ?? '') === 'transferencia' && !empty($pago['banco_nombre'])) $forma .= ' · ' . (string)$pago['banco_nombre'];
+        $forma .= ' ' . Format::moneyFromCents((int)($pago['monto_cents'] ?? 0));
+        $formas[] = $forma;
+    }
+    $formasPagoTexto = implode(' + ', $formas);
+} elseif (!empty($detalle['forma_pago'])) {
+    $formasPagoTexto = $detalle['forma_pago'] === 'transferencia' ? 'Transferencia' : ($detalle['forma_pago'] === 'mixto' ? 'Pago dividido' : 'Efectivo');
+    if ($detalle['forma_pago'] === 'transferencia' && !empty($detalle['banco_nombre'])) $formasPagoTexto .= ' · ' . (string)$detalle['banco_nombre'];
+}
 $descuentosCents = array_sum(array_map(static fn(array $a): int => (int)($a['importe_cents'] ?? 0), $adelantos));
 if (!$adelantos && $totalBrutoCents > (int)($liquidacion['total_cents'] ?? 0)) {
     $descuentosCents = $totalBrutoCents - (int)$liquidacion['total_cents'];
@@ -30,10 +44,11 @@ $renderRecibo = static function (bool $encabezadoEmpresa) use ($empresa, $liquid
 
         <div class="datos-empleado">
             <span><strong>Fecha:</strong> <?= htmlspecialchars($fechaImpresion ?? date('d/m/Y')) ?></span>
+            <?php if (!empty($detalle['fecha_pago'])): ?><span><strong>Fecha de pago:</strong> <?= htmlspecialchars(date('d/m/Y', strtotime((string)$detalle['fecha_pago']))) ?></span><?php endif; ?>
             <span><strong>Período:</strong> <?= htmlspecialchars($liquidacion['periodo'] ?? '') ?></span>
             <span><strong>Empleado:</strong> <?= htmlspecialchars($liquidacion['nombre'] ?? $liquidacion['username'] ?? '') ?></span>
-            <?php if (!empty($detalle['forma_pago'])): ?>
-            <span><strong>Forma de pago:</strong> <?= $detalle['forma_pago'] === 'transferencia' ? 'Transferencia' : 'Efectivo' ?><?= $detalle['forma_pago'] === 'transferencia' && !empty($detalle['banco_nombre']) ? ' · ' . htmlspecialchars((string)$detalle['banco_nombre']) : '' ?></span>
+            <?php if ($formasPagoTexto !== ''): ?>
+            <span><strong>Forma de pago:</strong> <?= htmlspecialchars($formasPagoTexto) ?></span>
             <?php endif; ?>
         </div>
 

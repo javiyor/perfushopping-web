@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Perfushopping\Web\Admin;
 
 use Perfushopping\Web\Repo\EmpleadoRepo;
+use Perfushopping\Web\Repo\GastoRepo;
 use Perfushopping\Web\Repo\BancoCuentaRepo;
 use Perfushopping\Web\Repo\AdminUserRepo;
 use Perfushopping\Web\Repo\SucursalRepo;
@@ -38,6 +39,8 @@ final class EmpleadoController
         $id = (int)($params['id'] ?? 0);
         $repo = new EmpleadoRepo();
         $vendedores = $repo->listVendedoresDisponibles();
+        $bancos = [];
+        $cuentaSueldo = null;
 
         $config = $id > 0 ? $repo->findConfig($id) : null;
         $comisiones = $id > 0 ? $repo->getComisiones($id) : [];
@@ -406,6 +409,8 @@ final class EmpleadoController
         if ($tipoLiquidacion === 'sueldo' && !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)) $periodo = $periodoAnterior;
         $resultado = null;
         $config = null;
+        $bancos = [];
+        $cuentaSueldo = null;
         $notasLiquidacion = [];
         $gastosDesde = trim((string)($_GET['gastos_desde'] ?? ''));
         $gastosHasta = trim((string)($_GET['gastos_hasta'] ?? date('Y-m-d')));
@@ -435,6 +440,10 @@ final class EmpleadoController
         } else {
             $adelantos = [];
         }
+        if ($tipoLiquidacion === 'sac') {
+            $bancos = (new BancoCuentaRepo())->findAll();
+            $cuentaSueldo = (new GastoRepo())->cuentaSueldo();
+        }
 
         echo View::adminPage('admin/empleados/liquidacion.php', [
             'adminUser' => $adminUser,
@@ -448,6 +457,8 @@ final class EmpleadoController
             'adelantos' => $adelantos,
             'gastosDesde' => $gastosDesde,
             'gastosHasta' => $gastosHasta,
+            'bancos' => $bancos,
+            'cuentaSueldo' => $cuentaSueldo,
             'csrf' => Csrf::token(),
             'pageTitle' => $tipoLiquidacion === 'sac' ? 'Liquidar SAC' : 'Liquidar sueldo',
         ]);
@@ -468,8 +479,10 @@ final class EmpleadoController
 
         if ($tipoLiquidacion === 'sac') {
             $importeTexto = str_replace(',', '.', trim((string)($_POST['sac_importe'] ?? '')));
+            $fechaSac = trim((string)($_POST['sac_fecha'] ?? date('Y-m-d')));
             if ($vendedorId <= 0 || !preg_match('/^\d{4}-S[12]$/', $periodo)
-                || !is_numeric($importeTexto) || (float)$importeTexto < 0 || (float)$importeTexto > 21474836.47) {
+                || !is_numeric($importeTexto) || (float)$importeTexto <= 0 || (float)$importeTexto > 21474836.47
+                || !$this->fechaValida($fechaSac)) {
                 $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => 'Datos inválidos para liquidar el SAC.'];
                 Response::redirect('/admin/empleados/liquidar?tipo_liquidacion=sac&vendedor_id=' . $vendedorId . '&periodo=' . urlencode($periodo));
             }
@@ -477,8 +490,31 @@ final class EmpleadoController
                 $repo = new EmpleadoRepo();
                 $importeCents = (int)round((float)$importeTexto * 100);
                 $liq = $repo->calcularSacLiquidacion($vendedorId, $periodo, $importeCents);
-                $repo->guardarLiquidacion($liq, (int)$adminUser['id']);
-                $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'Liquidación SAC calculada y guardada.'];
+                $pagosIngresados = is_array($_POST['sac_pagos'] ?? null) ? $_POST['sac_pagos'] : [];
+                $pagos = [];
+                foreach ($pagosIngresados as $pago) {
+                    if (!is_array($pago)) continue;
+                    $montoTexto = trim((string)($pago['monto'] ?? ''));
+                    if ($montoTexto === '') continue;
+                    $montoTexto = str_replace(',', '.', $montoTexto);
+                    if (!is_numeric($montoTexto) || (float)$montoTexto <= 0 || (float)$montoTexto > 21474836.47) {
+                        throw new \RuntimeException('Ingresá importes de pago válidos.');
+                    }
+                    $pagos[] = [
+                        'forma_pago' => trim((string)($pago['forma_pago'] ?? '')),
+                        'monto_cents' => (int)round((float)$montoTexto * 100),
+                        'banco_cuenta_id' => (int)($pago['banco_cuenta_id'] ?? 0),
+                    ];
+                }
+                $repo->guardarLiquidacionSacPagada(
+                    $liq,
+                    (int)$adminUser['id'],
+                    $pagos,
+                    $auth->getSucursalId(),
+                    $auth->getPuntoVenta(),
+                    $fechaSac
+                );
+                $_SESSION['admin_flash'] = ['type' => 'ok', 'text' => 'SAC confirmado como pagado y registrado como gasto del empleado.'];
             } catch (\Throwable $e) {
                 $_SESSION['admin_flash'] = ['type' => 'danger', 'text' => $e->getMessage()];
             }
@@ -542,10 +578,11 @@ final class EmpleadoController
         }
         $detalle = json_decode((string)($liquidacion['detalle'] ?? ''), true);
         if (!is_array($detalle)) $detalle = [];
+        $esSac = ($detalle['tipo_liquidacion'] ?? '') === 'sac';
         echo View::render('admin/empleados/recibo.php', [
             'liquidacion' => $liquidacion,
             'detalle' => $detalle,
-            'adelantos' => $repo->adelantosDeLiquidacion($id),
+            'adelantos' => $esSac ? [] : $repo->adelantosDeLiquidacion($id),
             'empresa' => (new \Perfushopping\Web\Repo\EmpresaRepo())->getDefault(),
             'fechaImpresion' => date('d/m/Y'),
         ]);

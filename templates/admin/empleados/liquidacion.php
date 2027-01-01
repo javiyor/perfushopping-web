@@ -98,17 +98,58 @@
             <div class="card-body">
                 <div class="small mb-3"><strong>Empleado:</strong> <?= htmlspecialchars($config['nombre'] ?? '') ?></div>
                 <div class="small mb-3"><strong>Período:</strong> <?= htmlspecialchars($periodo) ?></div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="sacFecha">Fecha de liquidación/pago</label>
+                    <input class="form-control form-control-sm" id="sacFecha" name="sac_fecha" type="date" required value="<?= htmlspecialchars(date('Y-m-d')) ?>" />
+                </div>
                 <label class="form-label fw-semibold" for="sacImporte">Importe a liquidar</label>
                 <div class="input-group">
                     <span class="input-group-text">$</span>
-                    <input class="form-control" id="sacImporte" name="sac_importe" type="number" min="0" step="0.01" required value="<?= number_format(((int)($resultado['sac_importe_calculado_cents'] ?? 0)) / 100, 2, '.', '') ?>" />
+                    <input class="form-control" id="sacImporte" name="sac_importe" type="number" min="0.01" step="0.01" required value="<?= number_format(((int)($resultado['sac_importe_calculado_cents'] ?? 0)) / 100, 2, '.', '') ?>" />
                 </div>
                 <div class="form-text">Importe sugerido (50%): <?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($resultado['sac_importe_calculado_cents'] ?? 0)) ?></div>
+                <div class="small text-muted mt-2">Cuenta contable del gasto:
+                    <?php if (!empty($cuentaSueldo)): ?>
+                        <strong><?= htmlspecialchars((string)$cuentaSueldo['nomcta'] . ' / ' . (string)$cuentaSueldo['nomcta1']) ?></strong>
+                    <?php else: ?>
+                        <strong class="text-danger">No hay cuenta de sueldo configurada</strong>
+                    <?php endif; ?>
+                </div>
+                <hr />
+                <div class="fw-semibold small mb-2">Formas de pago (podés dividir el total en dos)</div>
+                <?php foreach ([0, 1] as $indicePago): ?>
+                <div class="border rounded p-2 mb-2 sac-pago" data-indice="<?= $indicePago ?>">
+                    <div class="small fw-semibold mb-2">Pago <?= $indicePago + 1 ?><?= $indicePago === 1 ? ' (opcional)' : '' ?></div>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="form-label small mb-1">Forma</label>
+                            <select class="form-select form-select-sm sac-pago-forma" name="sac_pagos[<?= $indicePago ?>][forma_pago]">
+                                <option value="efectivo">Efectivo</option>
+                                <option value="transferencia" <?= empty($bancos) ? 'disabled' : '' ?>>Transferencia</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small mb-1">Importe</label>
+                            <div class="input-group input-group-sm"><span class="input-group-text">$</span><input class="form-control sac-pago-monto" name="sac_pagos[<?= $indicePago ?>][monto]" type="number" min="0" step="0.01" <?= $indicePago === 0 ? 'required' : '' ?> value="<?= $indicePago === 0 ? number_format(((int)($resultado['total_cents'] ?? 0)) / 100, 2, '.', '') : '' ?>" /></div>
+                        </div>
+                        <div class="col-12 sac-pago-banco-wrap" style="display:none">
+                            <label class="form-label small mb-1">Cuenta bancaria</label>
+                            <select class="form-select form-select-sm sac-pago-banco" name="sac_pagos[<?= $indicePago ?>][banco_cuenta_id]">
+                                <option value="">— Seleccionar banco —</option>
+                                <?php foreach (($bancos ?? []) as $banco): ?>
+                                <option value="<?= (int)$banco['id'] ?>"><?= htmlspecialchars((string)$banco['banco']) ?><?= !empty($banco['numero_cuenta']) ? ' · ' . htmlspecialchars((string)$banco['numero_cuenta']) : '' ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+                <div class="small" id="sacPagosResumen"></div>
                 <div class="d-flex justify-content-between fw-bold mt-3" style="font-size:20px">
                     <span>SALDO A PAGAR:</span>
                     <span id="liquidacionTotal"><?= \Perfushopping\Web\Support\Format::moneyFromCents((int)($resultado['total_cents'] ?? 0)) ?></span>
                 </div>
-                <button class="btn btn-accent w-100 py-2 fw-bold mt-3" type="submit" onclick="return confirm('Guardar esta liquidación de SAC?')"><i class="bi bi-calculator"></i> Guardar liquidación SAC</button>
+                <button class="btn btn-accent w-100 py-2 fw-bold mt-3" type="submit" <?= empty($cuentaSueldo) ? 'disabled' : '' ?> onclick="return confirm('Confirmar y registrar este SAC como pagado y gasto?')"><i class="bi bi-calculator"></i> Confirmar SAC y registrar gasto</button>
             </div>
         </div>
     </div>
@@ -117,8 +158,37 @@
 (function(){
     const input = document.getElementById('sacImporte');
     const total = document.getElementById('liquidacionTotal');
+    const resumen = document.getElementById('sacPagosResumen');
     const fmt = new Intl.NumberFormat('es-AR', {style:'currency', currency:'ARS'});
-    input.addEventListener('input', function(){ total.textContent = fmt.format(Number(input.value) || 0); });
+    const syncPago = function(row){
+        const forma = row.querySelector('.sac-pago-forma');
+        const monto = row.querySelector('.sac-pago-monto');
+        const wrap = row.querySelector('.sac-pago-banco-wrap');
+        const banco = row.querySelector('.sac-pago-banco');
+        const transferencia = forma.value === 'transferencia' && Number(monto.value || 0) > 0;
+        wrap.style.display = transferencia ? '' : 'none';
+        banco.required = transferencia;
+        if (!transferencia) banco.value = '';
+    };
+    const update = function(){
+        total.textContent = fmt.format(Number(input.value) || 0);
+        let pagosCents = 0;
+        document.querySelectorAll('.sac-pago').forEach(function(row){
+            syncPago(row);
+            pagosCents += Math.round((Number(row.querySelector('.sac-pago-monto').value) || 0) * 100);
+        });
+        const totalCents = Math.round((Number(input.value) || 0) * 100);
+        const ok = pagosCents === totalCents && totalCents > 0;
+        resumen.className = 'small ' + (ok ? 'text-success' : 'text-danger');
+        resumen.textContent = 'Distribuido: ' + fmt.format(pagosCents / 100) + (ok ? ' · coincide con el total' : ' · debe coincidir con el total del SAC');
+        return ok;
+    };
+    document.querySelectorAll('.sac-pago-forma, .sac-pago-monto').forEach(function(inputPago){ inputPago.addEventListener('change', update); inputPago.addEventListener('input', update); });
+    input.addEventListener('input', update);
+    document.getElementById('liquidacionForm').addEventListener('submit', function(event){
+        if (!update()) { event.preventDefault(); alert('Los importes de las formas de pago deben sumar exactamente el total del SAC.'); }
+    });
+    update();
 })();
 </script>
 <?php else: ?>

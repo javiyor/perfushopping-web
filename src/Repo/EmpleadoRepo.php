@@ -179,6 +179,22 @@ final class EmpleadoRepo
         $st->execute([':gasto'=>$gastoId, ':uid'=>$adminUserId, ':fecha'=>$fecha, ':importe'=>$importeCents]);
     }
 
+    /** Associates a salary expense with its liquidation without exposing it as a future advance. */
+    private function asociarGastoLiquidacion(int $gastoId, int $adminUserId, string $fecha, int $importeCents, int $liquidacionId): void
+    {
+        $this->ensureAdelantosTable();
+        $st = Db::pdo()->prepare('INSERT INTO empleado_adelantos (gasto_id, admin_user_id, fecha, importe_cents, liquidacion_id, created_at)
+            VALUES (:gasto, :uid, :fecha, :importe, :liquidacion, NOW())
+            ON DUPLICATE KEY UPDATE admin_user_id=VALUES(admin_user_id), fecha=VALUES(fecha), importe_cents=VALUES(importe_cents), liquidacion_id=VALUES(liquidacion_id)');
+        $st->execute([
+            ':gasto' => $gastoId,
+            ':uid' => $adminUserId,
+            ':fecha' => $fecha,
+            ':importe' => $importeCents,
+            ':liquidacion' => $liquidacionId,
+        ]);
+    }
+
     public function eliminarAdelanto(int $gastoId): void
     {
         $this->ensureAdelantosTable();
@@ -926,6 +942,156 @@ final class EmpleadoRepo
         }
         $pdo->commit();
         return $liquidacionId;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Saves a SAC as paid and records each payment portion as a salary expense. */
+    public function guardarLiquidacionSacPagada(
+        array $liq,
+        int $createdBy,
+        array $pagos,
+        int $sucursalId = 0,
+        int $puntoVenta = 0,
+        string $fechaPago = ''
+    ): int {
+        $detalle = json_decode((string)($liq['detalle'] ?? ''), true);
+        if (!is_array($detalle) || ($detalle['tipo_liquidacion'] ?? '') !== 'sac') {
+            throw new \RuntimeException('La liquidación indicada no es un SAC.');
+        }
+        $this->ensureAdelantosTable();
+        $config = $this->findConfig((int)($liq['admin_user_id'] ?? 0));
+        if (!$config) throw new \RuntimeException('No se encontró la configuración del empleado.');
+        $gastosRepo = new GastoRepo();
+        $cuentaSueldo = $gastosRepo->cuentaSueldo();
+        if (!$cuentaSueldo) throw new \RuntimeException('No hay una cuenta contable de sueldos configurada.');
+        $cajaRepo = new CajaRepo();
+        $cajaRepo->saldoGeneral(); // Prepare its table before opening the transaction.
+        $fechaPago = $fechaPago !== '' ? $fechaPago : date('Y-m-d');
+        $fechaValida = \DateTimeImmutable::createFromFormat('!Y-m-d', $fechaPago);
+        if (!$fechaValida || $fechaValida->format('Y-m-d') !== $fechaPago) {
+            throw new \RuntimeException('La fecha de pago no es válida.');
+        }
+
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare("SELECT id, estado FROM empleado_liquidacion
+                WHERE admin_user_id=:uid AND periodo=:periodo AND estado<>'anulada'
+                  AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.tipo_liquidacion')), '')='sac'
+                ORDER BY id DESC FOR UPDATE");
+            $st->execute([':uid' => (int)$liq['admin_user_id'], ':periodo' => (string)$liq['periodo']]);
+            $liquidacionesExistentes = $st->fetchAll();
+            if (count($liquidacionesExistentes) > 1) {
+                throw new \RuntimeException('Hay más de una liquidación SAC activa para este semestre. Revisá el historial antes de continuar.');
+            }
+            if ($liquidacionesExistentes && $liquidacionesExistentes[0]['estado'] !== 'calculada') {
+                throw new \RuntimeException('La liquidación SAC de este semestre ya fue procesada.');
+            }
+
+            $normalizados = [];
+            $totalPagos = 0;
+            foreach ($pagos as $pago) {
+                if (!is_array($pago)) continue;
+                $forma = trim((string)($pago['forma_pago'] ?? ''));
+                $montoCents = (int)($pago['monto_cents'] ?? 0);
+                $bancoCuentaId = (int)($pago['banco_cuenta_id'] ?? 0);
+                if (!in_array($forma, ['efectivo', 'transferencia'], true) || $montoCents <= 0) {
+                    throw new \RuntimeException('Cada forma de pago debe tener un medio válido y un importe mayor a cero.');
+                }
+                $banco = null;
+                if ($forma === 'transferencia') {
+                    if ($bancoCuentaId <= 0) throw new \RuntimeException('Seleccioná una cuenta bancaria para cada transferencia.');
+                    $st = $pdo->prepare('SELECT id, banco, numero_cuenta, cbu FROM banco_cuentas WHERE id=:id AND activo=1 LIMIT 1');
+                    $st->execute([':id' => $bancoCuentaId]);
+                    $banco = $st->fetch();
+                    if (!$banco) throw new \RuntimeException('Una de las cuentas bancarias seleccionadas no está activa.');
+                }
+                $normalizados[] = [
+                    'forma_pago' => $forma,
+                    'monto_cents' => $montoCents,
+                    'banco_cuenta_id' => $forma === 'transferencia' ? $bancoCuentaId : null,
+                    'banco_nombre' => $banco ? (string)$banco['banco'] : null,
+                    'banco_numero_cuenta' => $banco ? (string)($banco['numero_cuenta'] ?? '') : null,
+                    'banco_cbu' => $banco ? (string)($banco['cbu'] ?? '') : null,
+                ];
+                $totalPagos += $montoCents;
+            }
+            $totalLiquidacion = (int)($liq['total_cents'] ?? 0);
+            if (!$normalizados || count($normalizados) > 2 || $totalPagos !== $totalLiquidacion) {
+                throw new \RuntimeException('Los importes de pago deben sumar exactamente el total del SAC y usar como máximo dos formas de pago.');
+            }
+
+            $detalle['forma_pago'] = count($normalizados) === 1 ? $normalizados[0]['forma_pago'] : 'mixto';
+            $detalle['pagos'] = $normalizados;
+            $detalle['pagado_por_id'] = $createdBy;
+            $detalle['fecha_pago'] = $fechaPago;
+            $detalle['adelanto_cents'] = 0;
+            if ($liquidacionesExistentes) {
+                $liquidacionId = (int)$liquidacionesExistentes[0]['id'];
+                $pdo->prepare("UPDATE empleado_liquidacion SET sueldo_base_cents=:sueldo, horas_cents=0, comision_cents=0,
+                    total_cents=:total, detalle=:detalle WHERE id=:id AND estado='calculada' LIMIT 1")
+                    ->execute([
+                        ':sueldo' => $totalLiquidacion,
+                        ':total' => $totalLiquidacion,
+                        ':detalle' => json_encode($detalle, JSON_UNESCAPED_UNICODE),
+                        ':id' => $liquidacionId,
+                    ]);
+            } else {
+                $insert = $pdo->prepare("INSERT INTO empleado_liquidacion
+                    (admin_user_id, periodo, sueldo_base_cents, horas_cents, comision_cents, total_cents, estado, detalle, created_by, created_at)
+                    VALUES (:uid, :periodo, :sueldo, 0, 0, :total, 'calculada', :detalle, :cb, NOW())");
+                $insert->execute([
+                    ':uid' => (int)$liq['admin_user_id'],
+                    ':periodo' => (string)$liq['periodo'],
+                    ':sueldo' => $totalLiquidacion,
+                    ':total' => $totalLiquidacion,
+                    ':detalle' => json_encode($detalle, JSON_UNESCAPED_UNICODE),
+                    ':cb' => $createdBy,
+                ]);
+                $liquidacionId = (int)$pdo->lastInsertId();
+            }
+            $nombreEmpleado = trim((string)($config['nombre'] ?? $config['username'] ?? 'Empleado'));
+            $gastosIds = [];
+            foreach ($normalizados as $indice => &$pago) {
+                $formaTexto = $pago['forma_pago'] === 'transferencia' ? 'transferencia bancaria' : 'efectivo';
+                $concepto = 'Pago SAC ' . (string)$liq['periodo'] . ' - ' . $nombreEmpleado;
+                if (count($normalizados) > 1) $concepto .= ' (' . ($indice + 1) . '/' . count($normalizados) . ' ' . $formaTexto . ')';
+                $gastoId = $gastosRepo->create([
+                    'fecha' => $fechaPago,
+                    'idcta1' => (int)$cuentaSueldo['idcta1'],
+                    'descripcion' => $concepto,
+                    'importe_cents' => (int)$pago['monto_cents'],
+                    'forma_pago' => $pago['forma_pago'],
+                    'caja_destino' => 'general',
+                    'banco_cuenta_id' => (int)($pago['banco_cuenta_id'] ?? 0),
+                    'cheque_id' => 0,
+                    'sucursal_id' => $sucursalId,
+                    'punto_venta' => $puntoVenta,
+                    'created_by' => $createdBy,
+                ]);
+                if ($gastoId <= 0) throw new \RuntimeException('No se pudo registrar uno de los gastos del SAC.');
+                $this->asociarGastoLiquidacion($gastoId, (int)$liq['admin_user_id'], $fechaPago, (int)$pago['monto_cents'], $liquidacionId);
+                if ($pago['forma_pago'] === 'efectivo') {
+                    $movimientoId = $cajaRepo->agregarMovimientoGeneral('egreso', 'gasto', $gastoId, 'Gasto: ' . $concepto, (int)$pago['monto_cents'], $createdBy, $fechaPago . ' ' . date('H:i:s'));
+                    if ($movimientoId <= 0) throw new \RuntimeException('No se pudo registrar el egreso de efectivo en Caja General.');
+                } else {
+                    (new BancoMovimientoRepo())->create((int)$pago['banco_cuenta_id'], 'debito', 'gasto', $gastoId, 'Gasto: ' . $concepto, (int)$pago['monto_cents'], $fechaPago, $createdBy);
+                }
+                $pago['gasto_id'] = $gastoId;
+                $gastosIds[] = $gastoId;
+            }
+            unset($pago);
+            $detalle['pagos'] = $normalizados;
+            $detalle['gastos_ids'] = $gastosIds;
+            $st = $pdo->prepare("UPDATE empleado_liquidacion SET estado='pagada', pagada_at=NOW(), detalle=:detalle
+                WHERE id=:id AND estado='calculada' LIMIT 1");
+            $st->execute([':detalle' => json_encode($detalle, JSON_UNESCAPED_UNICODE), ':id' => $liquidacionId]);
+            if ($st->rowCount() !== 1) throw new \RuntimeException('No se pudo confirmar el pago del SAC.');
+            $pdo->commit();
+            return $liquidacionId;
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
